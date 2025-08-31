@@ -1,0 +1,286 @@
+﻿using Sandbox.Game.EntityComponents;
+using Sandbox.ModAPI.Ingame;
+using Sandbox.ModAPI.Interfaces;
+using SpaceEngineers.Game.ModAPI.Ingame;
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Text;
+using VRage;
+using VRage.Collections;
+using VRage.Game;
+using VRage.Game.Components;
+using VRage.Game.GUI.TextPanel;
+using VRage.Game.ModAPI.Ingame;
+using VRage.Game.ModAPI.Ingame.Utilities;
+using VRage.Game.ObjectBuilders.Definitions;
+using VRageMath;
+
+namespace IngameScript
+{
+    public partial class Program : MyGridProgram
+    {
+        bool _playingAsBlack = false;
+#if DEBUG
+        RuntimeTracker _tracker = null;
+#endif
+        private bool _showDangers = true;
+
+        private byte[] _board = new byte[64];
+
+        readonly List<MyTuple<Point, Point>> _history = new List<MyTuple<Point, Point>>();
+
+        private RectangleF[] _gridCells;
+
+        private IMyTextPanel _panel;
+        private IMyShipController _controller;
+        private IMyShipToolBase _tool;
+
+        private int _currentMove;
+
+        string _historyText = string.Empty;
+
+        private float _scale;
+        private float _padding;
+
+        private int _boardSide;
+
+        private Point? _selectedTile;
+
+        private Point? SelectedTile
+        {
+            get { return _selectedTile; }
+            set
+            {
+                _selectedTile = value;
+
+                if (value == null)
+                {
+                    _selectedColor = PieceColor.None;
+                    _selectedPieceType = PieceType.Empty;
+                }
+                else
+                {
+                    var cell = _board[PointToIndex(value.Value)];
+                    _selectedColor = GetColor(cell);
+                    _selectedPieceType = (PieceType)(cell & 0xEF);
+                }
+            }
+        }
+
+        private PieceType _selectedPieceType = PieceType.Empty;
+
+        PieceColor _selectedColor = PieceColor.None;
+
+        MyIni _ini = new MyIni();
+
+        public Program()
+        {
+            try
+            {
+                throw new Exception("hello DNSpy");
+            }
+            catch
+            {
+                Echo("hello DNSpy");
+            }
+
+            _panel = GridTerminalSystem.GetBlockWithName("LCD Panel") as IMyTextPanel;
+            _controller = GridTerminalSystem.GetBlockWithName("Helm") as IMyShipController;
+            _tool = GridTerminalSystem.GetBlockWithName("Tool") as IMyShipToolBase;
+
+            LoadData();
+            GenerateBoardVisual();
+
+            for (int x = 0; x < _boardSide; x++)
+            for (int y = 0; y < _boardSide; y++)
+                _availableMoves[new Point(x, y)] = new List<Point>();
+
+            _coroutine = GeneratePathFind();
+
+            Runtime.UpdateFrequency = UpdateFrequency.Update100;
+            Runtime.UpdateFrequency |= UpdateFrequency.Once;
+#if DEBUG
+            _tracker = new RuntimeTracker(this);
+#endif
+        }
+
+        public void Save()
+        {
+            char[] result = new char[_board.Length / 2];
+
+            for (int i = 0; i < result.Length; i++)
+            {
+                byte b1 = _board[i * 2];
+                byte b2 = _board[i * 2 + 1];
+
+                result[i] = (char)((b1 << 8) | b2);
+            }
+
+            _ini.Set("chess", "board", new string(result));
+            _ini.Set("chess", "move", _currentMove);
+
+            Storage = _ini.ToString();
+        }
+
+        private bool _override;
+
+        public void Main(string argument, UpdateType updateSource)
+        {
+            try
+            {
+                SafeMain(argument, updateSource);
+            }
+            catch (Exception e)
+            {
+                Me.CustomData = e.ToString();
+                throw;
+            }
+#if DEBUG
+            _tracker.AddInstructions();
+            _tracker.AddRuntime();
+#endif
+        }
+
+        public void SafeMain(string argument, UpdateType updateSource)
+        {
+            _override = false;
+
+            HandleInput();
+            HandleCoroutine();
+
+            if (argument != "")
+            {
+                argument = argument.ToLower();
+                if (argument == "clear")
+                {
+                    NewGame();
+                }
+                else if (argument.StartsWith("override"))
+                {
+                    argument = argument.Substring(9);
+                    _override = true;
+                }
+
+                switch (argument.Length)
+                {
+                    case 4:
+                    {
+                        _selectedTile = null; // ignore previous selected tile if the input is a direct command
+                        var result = TryRunArgument(argument.Substring(0, 2));
+                        Echo(result == ActionResult.Selected
+                            ? _actionsLoc[TryRunArgument(argument.Substring(2, 2))]
+                            : _actionsLoc[result]);
+                        break;
+                    }
+                    case 2:
+                        Echo(_actionsLoc[TryRunArgument(argument)]);
+                        break;
+                }
+
+                _controlOverlay?.HandleCommand(argument);
+            }
+
+            if (_controlOverlay?.Disposed ?? false)
+                _controlOverlay = null;
+
+            if ((updateSource & UpdateType.Update10) == 0 &&
+                (updateSource & UpdateType.Update100) == 0 &&
+                (updateSource & UpdateType.Terminal) == 0)
+                return;
+
+            using (var frame = _panel.DrawFrame())
+            {
+                RenderBoard(frame);
+                RenderBoardOverlays(frame);
+                RenderPieces(frame);
+
+                _controlOverlay?.Render(frame);
+#if DEBUG
+                if (_tracker != null)
+                    RenderInfo(frame);
+#endif
+                if (_controller?.IsUnderControl ?? false)
+                    RenderCursor(frame);
+            }
+
+            EchoGameStatus();
+        }
+
+        public void EchoGameStatus()
+        {
+            if (_selectedPieceType != PieceType.Empty)
+                Echo("Selected Piece: " + _selectedColor + " " + _selectedPieceType);
+
+            List<Point> moves;
+            if (_selectedTile != null && _availableMoves.TryGetValue(_selectedTile.Value, out moves))
+            {
+                var sb = new StringBuilder();
+                sb.AppendLine("Available Moves: ");
+                foreach (var move in moves)
+                    sb.Append(ToChessMove(move) + "  ");
+
+                Echo(sb.ToString());
+            }
+
+            Echo("\nHistory:\n" + _historyText);
+#if DEBUG
+            Echo(_tracker.Write());
+#endif
+        }
+
+        public ActionResult TryRunArgument(string argument)
+        {
+            var pointNullable = FromChessMove(argument);
+
+            if (pointNullable == null)
+                return ActionResult.FailToParse;
+
+            return TryExecuteActionAt(pointNullable.Value);
+        }
+
+        public void LoadData()
+        {
+            try
+            {
+                _ini.TryParse(Storage);
+
+                var boardData = _ini.Get("chess", "board").ToString();
+
+                if (boardData.Length != _board.Length / 2)
+                    throw new Exception("Invalid data length.");
+
+                for (int i = 0; i < boardData.Length; i++)
+                {
+                    char c = boardData[i];
+                    _board[i * 2] = (byte)(c >> 8);
+                    _board[i * 2 + 1] = (byte)(c & 0xFF);
+                }
+
+                _currentMove = _ini.Get("chess", "move").ToInt32();
+            }
+            catch (Exception e)
+            {
+                Echo(e.Message);
+
+                NewGame();
+            }
+        }
+
+        public void HandleCoroutine()
+        {
+            if (_coroutine == null) 
+                return;
+
+            Runtime.UpdateFrequency |= UpdateFrequency.Once;
+            
+            if (_coroutine.MoveNext()) 
+                return;
+
+            _coroutine.Dispose();
+            _coroutine = null;
+        }
+    }
+}
