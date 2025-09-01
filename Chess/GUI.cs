@@ -1,31 +1,18 @@
-﻿using Sandbox.Game.EntityComponents;
-using Sandbox.ModAPI.Ingame;
-using Sandbox.ModAPI.Interfaces;
-using SpaceEngineers.Game.ModAPI.Ingame;
-using System;
-using System.Collections;
+﻿using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
-using VRage;
-using VRage.Collections;
-using VRage.Game;
-using VRage.Game.Components;
 using VRage.Game.GUI.TextPanel;
-using VRage.Game.ModAPI.Ingame;
-using VRage.Game.ModAPI.Ingame.Utilities;
-using VRage.Game.ObjectBuilders.Definitions;
 using VRageMath;
 
 namespace IngameScript
 {
     public partial class Program
     {
-        private const string TEXTURE_ATLAS =
+        const string TEXTURE_ATLAS =
             "ጦ耀耀耀耀ᾀ耀耀櫠耀耆⫘耀耆⭘耀耀歠耀耀櫠耀耆⫘耀耚⫖耀耞畾耀耀浠耀耆⭘耀耆⫘耀z⪶怀ƪ⪬堀ƪ⪪㠀ڪ⪪⸀ڪ⪪⸀߾翾縀ጦ耀耀耀xᾞ怀Ʈ櫺㠀Ʈ櫺堀ƪ櫪堀ƪ⪬堀z翮怀耞㕞耀耚⭖耀耚⫖耀耚⪶耀j⪬怀j⪬怀j⪬怀~翾怀Ǫ⪪砀ڴ啔⸀ݔ啔嘀߾翾縀ጦ耀怀耀耆㠀耀耆⿠耀耚⪸耀j檮耀n檬怀ƪ⪪堀ڪ⴪嘀ڪ㼪嘀᫔憪嘀᫞ܬ嘀ߠᲬ嘀耀檴嘀耆⫔堀~翾怀Ǫ⪪砀ڴ啔⸀ݔ啔嘀߾翾縀ጦ耀؀耀耀ᮀ耀耀歠耀耀ᮀ耀耀殀耀耆⸘耀耚㙮耀j塪怀j妪怀j庪怀j⪬怀耚⪶耀耚⫖耀耆⭘耀~翾怀Ǫ⪪砀ڴ啔⸀ݔ啔嘀߾翾縀ጦ耞懾耀j㦪怀j妬怀j妬怀耚恮耀ᾚ秮ᾀ櫺㾮櫠櫺㾮歠櫺⺮浠Ế⺾㞀Ʈ⪼堀j⪴怀j⫔怀耚⫖耀~翾怀Ǫ⪪砀ڴ啔⸀ݔ啔嘀߾翾縀ጦ耀؀耀耀ᮀ耀耀歠耀Ǹᮆ砀ڮᮚ⸀᪪櫪⮀檪⪪⫠櫺⪮歠殆⪸᭠殀櫠᭠᫠櫠殀᪾櫾ⶀڪ⪪㘀ƪ⪪堀~翾怀Ǫ⪪砀ڴ啔⸀ݔ啔嘀߾翾縀";
-        
-        Dictionary<ActionResult, string> _actionsLoc = new Dictionary<ActionResult, string>()
+
+        readonly Dictionary<ActionResult, string> _actionsLoc = new Dictionary<ActionResult, string>()
         {
             { ActionResult.Success, "Moved Successfully" },
             { ActionResult.Check, "CHECK!" },
@@ -35,9 +22,9 @@ namespace IngameScript
             { ActionResult.Unselected, "Selection Cleared" },
         };
 
-        private RectangleF _viewBox;
+        RectangleF _viewBox;
 
-        private RectangleF _boardViewBox;
+        RectangleF _boardViewBox;
 
         readonly Color[] _boardColors =
         {
@@ -48,10 +35,10 @@ namespace IngameScript
             new Color(200, 32, 32, 64),
         };
 
-        private readonly Dictionary<byte, string> _textureCache = new Dictionary<byte, string>();
-        private readonly List<MySprite> _boardVisualCache = new List<MySprite>();
+        readonly Dictionary<byte, string> _textureCache = new Dictionary<byte, string>();
+        readonly List<MySprite> _boardVisualCache = new List<MySprite>();
 
-        private static string UnpackTexture(string packed)
+        static string UnpackTexture(string packed)
         {
             if (string.IsNullOrEmpty(packed))
                 return string.Empty;
@@ -94,7 +81,7 @@ namespace IngameScript
         }
 
 
-        public string ApplyTextureTint(string texture, int tint)
+        string ApplyTextureTint(string texture, int tint)
         {
             var sb = new StringBuilder();
             sb.Append(texture);
@@ -118,7 +105,7 @@ namespace IngameScript
             }
         }
 
-        private string GetTextureFromId(byte textureId)
+        string GetTextureFromId(byte textureId)
         {
             var textureIndex = (byte)(textureId & 0xEF);
             if (textureIndex == 0)
@@ -135,17 +122,21 @@ namespace IngameScript
                 {
                     var seeker = 0; // 4 colors (-1 transparent) 2 teams, meaning 6 chars for colors)
                     var textureSize = 6;
-                    for (int i = 0; i < textureIndex ; i++)
+                    for (int i = 0; i < textureIndex; i++)
                     {
                         seeker += textureSize;
                         //search for the texture of "textureIndex"
-                        textureSize = (int)(((TEXTURE_ATLAS[seeker] >> 8) & 0x7F)/7f +.5f) * ((TEXTURE_ATLAS[seeker] >> 1) & 0x7F) + 1;
+                        textureSize = (int)(((TEXTURE_ATLAS[seeker] >> 8) & 0x7F) / 7f + .5f) *
+                            ((TEXTURE_ATLAS[seeker] >> 1) & 0x7F) + 1;
                     }
 
                     texture = UnpackTexture(TEXTURE_ATLAS.Substring(seeker, textureSize));
                     _textureCache[(byte)(textureIndex + 128)] = texture;
                 }
-                catch{return string.Empty;}
+                catch
+                {
+                    return string.Empty;
+                }
             }
 
             data = ApplyTextureTint(texture, textureId & 0x10);
@@ -154,7 +145,7 @@ namespace IngameScript
             return data;
         }
 
-        public void RenderPieces(MySpriteDrawFrame frame)
+        void RenderPieces(MySpriteDrawFrame frame)
         {
             for (var index = 0; index < _gridCells.Length; index++)
             {
@@ -172,7 +163,7 @@ namespace IngameScript
             }
         }
 
-        private void RenderBoardOverlays(MySpriteDrawFrame frame)
+        void RenderBoardOverlays(MySpriteDrawFrame frame)
         {
             var color = _boardColors[2];
 
@@ -210,7 +201,7 @@ namespace IngameScript
             }
         }
 
-        public void GenerateBoardVisual()
+        void BakeBoardVisual()
         {
             var size = _panel.TextureSize;
             var realSize = _panel.SurfaceSize;
@@ -268,42 +259,42 @@ namespace IngameScript
             }
         }
 
-        public static MySprite DrawRectangle(RectangleF grid, Color color, float scale = 1f)
+        static MySprite DrawRectangle(RectangleF grid, Color color, float scale = 1f)
         {
             var sprite = MySprite.CreateSprite("SquareSimple", grid.Center, grid.Size * scale);
             sprite.Color = color;
             return sprite;
         }
 
-        public static MySprite DrawCircle(RectangleF grid, Color color, float scale = .3f)
+        static MySprite DrawCircle(RectangleF grid, Color color, float scale = .3f)
         {
             var sprite = MySprite.CreateSprite("Circle", grid.Center, grid.Size * scale);
             sprite.Color = color;
             return sprite;
         }
 
-        public static MySprite DrawCircleHollow(RectangleF grid, Color color, float scale = .75f)
+        static MySprite DrawCircleHollow(RectangleF grid, Color color, float scale = .75f)
         {
             var sprite = MySprite.CreateSprite("CircleHollow", grid.Center, grid.Size * scale);
             sprite.Color = color;
             return sprite;
         }
 
-        public static MySprite DrawCross(RectangleF grid, Color color, float scale = .5f)
+        static MySprite DrawCross(RectangleF grid, Color color, float scale = .5f)
         {
             var sprite = MySprite.CreateSprite("Cross", grid.Center, grid.Size * scale);
             sprite.Color = color;
             return sprite;
         }
 
-        private void RenderCursor(MySpriteDrawFrame frame)
+        void RenderCursor(MySpriteDrawFrame frame)
         {
             frame.Add(new MySprite(SpriteType.TEXTURE, "Textures\\FactionLogo\\Builders\\BuilderIcon_6.dds",
                 new Vector2(_cursor.X - (10), _cursor.Y + (9 * 1)), new Vector2(32, 32),
                 Color.Gray, null, TextAlignment.LEFT, -.56f));
         }
 
-        private static RectangleF[] GetGridCells(RectangleF frame, int gridSize)
+        static RectangleF[] GetGridCells(RectangleF frame, int gridSize)
         {
             RectangleF[] rectangles = new RectangleF[gridSize * gridSize];
 
@@ -328,7 +319,7 @@ namespace IngameScript
             return rectangles;
         }
 
-        private void RenderBoard(MySpriteDrawFrame frame) => frame.AddRange(_boardVisualCache);
+        void RenderBoard(MySpriteDrawFrame frame) => frame.AddRange(_boardVisualCache);
 
 #if DEBUG
         private void RenderInfo(MySpriteDrawFrame frame) =>

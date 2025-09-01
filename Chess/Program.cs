@@ -1,4 +1,5 @@
-﻿using Sandbox.Game.EntityComponents;
+﻿// ReSharper disable RedundantUsingDirective
+using Sandbox.Game.EntityComponents;
 using Sandbox.ModAPI.Ingame;
 using Sandbox.ModAPI.Interfaces;
 using SpaceEngineers.Game.ModAPI.Ingame;
@@ -22,34 +23,35 @@ namespace IngameScript
 {
     public partial class Program : MyGridProgram
     {
-        bool _playingAsBlack = false;
+        bool _playingAsBlack;
+        bool _showDangers;
+
 #if DEBUG
         RuntimeTracker _tracker = null;
 #endif
-        private bool _showDangers = true;
 
-        private byte[] _board = new byte[64];
+        readonly byte[] _board = new byte[64];
 
         readonly List<MyTuple<Point, Point>> _history = new List<MyTuple<Point, Point>>();
 
-        private RectangleF[] _gridCells;
+        RectangleF[] _gridCells;
 
-        private IMyTextPanel _panel;
-        private IMyShipController _controller;
-        private IMyShipToolBase _tool;
+        IMyTextSurface _panel;
+        IMyShipController _controller;
+        IMyShipToolBase _tool;
 
-        private int _currentMove;
+        int _currentMove;
 
         string _historyText = string.Empty;
 
-        private float _scale;
-        private float _padding;
+        float _scale;
+        float _padding;
 
-        private int _boardSide;
+        int _boardSide;
 
-        private Point? _selectedTile;
+        Point? _selectedTile;
 
-        private Point? SelectedTile
+        Point? SelectedTile
         {
             get { return _selectedTile; }
             set
@@ -70,11 +72,11 @@ namespace IngameScript
             }
         }
 
-        private PieceType _selectedPieceType = PieceType.Empty;
+        PieceType _selectedPieceType = PieceType.Empty;
 
         PieceColor _selectedColor = PieceColor.None;
 
-        MyIni _ini = new MyIni();
+        readonly MyIni _ini = new MyIni();
 
         public Program()
         {
@@ -87,12 +89,20 @@ namespace IngameScript
                 Echo("hello DNSpy");
             }
 
-            _panel = GridTerminalSystem.GetBlockWithName("LCD Panel") as IMyTextPanel;
+            ReloadProgram();
+#if DEBUG
+            _tracker = new RuntimeTracker(this);
+#endif
+        }
+
+        void ReloadProgram()
+        {
+            _panel = GridTerminalSystem.GetBlockWithName("LCD Panel") as IMyTextSurface ?? Me.GetSurface(0);
             _controller = GridTerminalSystem.GetBlockWithName("Helm") as IMyShipController;
             _tool = GridTerminalSystem.GetBlockWithName("Tool") as IMyShipToolBase;
 
             Load();
-            GenerateBoardVisual();
+            BakeBoardVisual();
             PopulateHistory();
 
             for (int x = 0; x < _boardSide; x++)
@@ -103,9 +113,6 @@ namespace IngameScript
 
             Runtime.UpdateFrequency = UpdateFrequency.Update100;
             Runtime.UpdateFrequency |= UpdateFrequency.Once;
-#if DEBUG
-            _tracker = new RuntimeTracker(this);
-#endif
         }
 
         public void Save()
@@ -135,6 +142,56 @@ namespace IngameScript
             Storage = _ini.ToString();
         }
 
+        void Load()
+        {
+            try
+            {
+                _ini.Clear();
+
+                _ini.TryParse(Storage);
+
+                var boardData = _ini.Get("chess", "board").ToString();
+
+                if (boardData.Length != _board.Length / 2)
+                    throw new Exception("Invalid data length.");
+
+                for (int i = 0; i < boardData.Length; i++)
+                {
+                    char c = boardData[i];
+                    _board[i * 2] = (byte)(c >> 8);
+                    _board[i * 2 + 1] = (byte)(c & 0xFF);
+                }
+
+                _currentMove = _ini.Get("chess", "move").ToInt32();
+                _availableCastling = (Castling)_ini.Get("chess", "castling").ToChar((char)Castling.Full);
+
+                var history = _ini.Get("chess", "history").ToString();
+
+                if (history.Length > 4096)
+                    throw new Exception("Corrupted History.");
+
+                if (history.Length != 0 && history.Length % 2 == 0)
+                {
+                    _history.Clear();
+                    for (var index = 0; index < history.Length; index += 2)
+                        _history.Add(new MyTuple<Point, Point>(history[index].ToPoint(), history[index + 1].ToPoint()));
+                }
+            }
+            catch (Exception e)
+            {
+                Echo(e.Message);
+
+                NewGame();
+            }
+        }
+
+        void PopulateHistory()
+        {
+            _historyText = string.Empty;
+            for (var index = 0; index < _history.Count; index++) 
+                _historyText = $"{index+1}. {ToChessMove(_history[index].Item1)} > {ToChessMove(_history[index].Item2)}" + "\n" +  _historyText;
+        }
+        
         public void Main(string argument, UpdateType updateSource)
         {
             try
@@ -152,7 +209,7 @@ namespace IngameScript
 #endif
         }
 
-        public void SafeMain(string argument, UpdateType updateSource)
+        void SafeMain(string argument, UpdateType updateSource)
         {
             HandleInput();
             HandleCoroutine();
@@ -160,9 +217,21 @@ namespace IngameScript
             if (argument != "")
             {
                 argument = argument.ToLower();
-                if (argument == "clear")
-                {
-                    NewGame();
+                
+                switch (argument)
+                { // todo: better handle arguments
+                    case "clear":
+                        NewGame();
+                        break;
+                    case "flip":
+                        _playingAsBlack = !_playingAsBlack;
+                        break;
+                    case "help":
+                        _showDangers = !_showDangers;
+                        break;
+                    case "reload":
+                        ReloadProgram();
+                        break;
                 }
 
                 switch (argument.Length)
@@ -210,7 +279,7 @@ namespace IngameScript
             EchoGameStatus();
         }
 
-        public void EchoGameStatus()
+        void EchoGameStatus()
         {
             if(_coroutine != null)
                 Echo("Processing...");
@@ -236,7 +305,7 @@ namespace IngameScript
 #endif
         }
 
-        public ActionResult TryRunArgument(string argument)
+        ActionResult TryRunArgument(string argument)
         {
             var pointNullable = FromChessMove(argument);
 
@@ -246,57 +315,7 @@ namespace IngameScript
             return TryExecuteActionAt(pointNullable.Value);
         }
 
-        public void Load()
-        {
-            try
-            {
-                _ini.Clear();
-
-                _ini.TryParse(Storage);
-
-                var boardData = _ini.Get("chess", "board").ToString();
-
-                if (boardData.Length != _board.Length / 2)
-                    throw new Exception("Invalid data length.");
-
-                for (int i = 0; i < boardData.Length; i++)
-                {
-                    char c = boardData[i];
-                    _board[i * 2] = (byte)(c >> 8);
-                    _board[i * 2 + 1] = (byte)(c & 0xFF);
-                }
-
-                _currentMove = _ini.Get("chess", "move").ToInt32();
-                _availableCastling = (Castling)_ini.Get("chess", "castling").ToChar((char)Castling.Full);
-
-                var history = _ini.Get("chess", "history").ToString();
-
-                if (history.Length > 4096)
-                    throw new Exception("Corrupted History.");
-
-                if (history.Length != 0 && history.Length % 2 == 0)
-                {
-                    _history.Clear();
-                    for (var index = 0; index < history.Length; index += 2)
-                        _history.Add(new MyTuple<Point, Point>(history[index].ToPoint(), history[index + 1].ToPoint()));
-                }
-            }
-            catch (Exception e)
-            {
-                Echo(e.Message);
-
-                NewGame();
-            }
-        }
-
-        public void PopulateHistory()
-        {
-            _historyText = string.Empty;
-            for (var index = 0; index < _history.Count; index++) 
-                _historyText = $"{index+1}. {ToChessMove(_history[index].Item1)} > {ToChessMove(_history[index].Item2)}" + "\n" +  _historyText;
-        }
-
-        public void HandleCoroutine()
+        void HandleCoroutine()
         {
             if (_coroutine == null)
                 return;

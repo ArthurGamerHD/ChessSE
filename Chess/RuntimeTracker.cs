@@ -1,10 +1,11 @@
-﻿using System;
+﻿#if DEBUG
+using System;
 using System.Collections.Generic;
 using System.Linq;
 
 namespace IngameScript
 {
-#if DEBUG
+
     /// <summary>
     /// Class that tracks runtime history.
     /// Based on https://github.com/Whiplash141/SpaceEngineersScripts/blob/master/Classes/RuntimeTracker.cs
@@ -114,5 +115,5 @@ namespace IngameScript
                 AverageInstructions / _instructionLimit);
         }
     }
-#endif
 }
+#endif

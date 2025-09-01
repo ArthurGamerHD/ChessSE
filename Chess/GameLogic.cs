@@ -1,21 +1,7 @@
-﻿using Sandbox.Game.EntityComponents;
-using Sandbox.ModAPI.Ingame;
-using Sandbox.ModAPI.Interfaces;
-using SpaceEngineers.Game.ModAPI.Ingame;
+﻿using Sandbox.ModAPI.Ingame;
 using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
 using VRage;
-using VRage.Collections;
-using VRage.Game;
-using VRage.Game.Components;
-using VRage.Game.GUI.TextPanel;
-using VRage.Game.ModAPI.Ingame;
-using VRage.Game.ModAPI.Ingame.Utilities;
-using VRage.Game.ObjectBuilders.Definitions;
 using VRageMath;
 
 namespace IngameScript
@@ -25,7 +11,7 @@ namespace IngameScript
         Control _controlOverlay;
         Castling _availableCastling = Castling.Full;
 
-        private void NewGame()
+        void NewGame()
         {
             for (int i = 16; i < 48; i++)
                 _board[i] = 0;
@@ -67,7 +53,7 @@ namespace IngameScript
             _coroutine = GeneratePathFind();
         }
 
-        private ActionResult TryExecuteActionAt(Point point)
+        ActionResult TryExecuteActionAt(Point point)
         {
             if (SelectedTile == null)
             {
@@ -84,7 +70,7 @@ namespace IngameScript
             return TryMove(SelectedTile.Value, point, _board);
         }
 
-        private Point? TrySelect(Point selection)
+        Point? TrySelect(Point selection)
         {
             var originIndex = PointToIndex(selection);
             var cellData = _board[originIndex];
@@ -97,7 +83,7 @@ namespace IngameScript
             return null;
         }
 
-        private ActionResult TryMove(Point origin, Point target, byte[] board, bool checkValidity = true)
+        ActionResult TryMove(Point origin, Point target, byte[] board, bool checkValidity = true)
         {
             if (checkValidity && !_availableMoves.ContainsKey(origin))
                 return ActionResult.FailToMove;
@@ -124,7 +110,7 @@ namespace IngameScript
             return ActionResult.Success;
         }
 
-        private void ExecuteMove(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
+        void ExecuteMove(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
         {
             Move(origin, target, board, specialMove);
             
@@ -156,14 +142,14 @@ namespace IngameScript
             Runtime.UpdateFrequency |= UpdateFrequency.Once;
         }
 
-        private SpecialMoves GetSpecialMove(Point origin, Point target, byte[] board, PieceType type) =>
+        SpecialMoves GetSpecialMove(Point origin, Point target, byte[] board, PieceType type) =>
             type == PieceType.Pawn && target.X != origin.X && GetCell(target, board) == 0
                 ? SpecialMoves.EnPassant
                 : type == PieceType.King && Math.Abs(origin.X - target.X) == 2
                     ? SpecialMoves.Castling
                     : 0;
 
-        private void Move(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
+        void Move(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
         {
             var originIndex = PointToIndex(origin);
             var targetIndex = PointToIndex(target);

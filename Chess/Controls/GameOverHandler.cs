@@ -1,21 +1,6 @@
-﻿using Sandbox.Game.EntityComponents;
-using Sandbox.ModAPI.Ingame;
-using Sandbox.ModAPI.Interfaces;
-using SpaceEngineers.Game.ModAPI.Ingame;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
+﻿using System.Collections.Generic;
 using System.Text;
-using VRage;
-using VRage.Collections;
-using VRage.Game;
-using VRage.Game.Components;
 using VRage.Game.GUI.TextPanel;
-using VRage.Game.ModAPI.Ingame;
-using VRage.Game.ModAPI.Ingame.Utilities;
-using VRage.Game.ObjectBuilders.Definitions;
 using VRageMath;
 
 namespace IngameScript
@@ -24,22 +9,19 @@ namespace IngameScript
     public partial class Program
     {
         public class GameOverHandler : Control
-        { 
-            private Program _program;
-            private readonly List<MySprite> _sprites = new List<MySprite>();
+        {
+            readonly Program _program;
+            readonly List<MySprite> _sprites = new List<MySprite>();
+
+            const string CHECKMATE = "Checkmate";
+            const string WINNER = "Winner";
+            const string DRAW = "Draw";
             
-            private Color[] colors =
+            readonly Color[] _colors =
             {
                 new Color(224, 40, 40),
                 new Color(131, 184, 79),
                 new Color(128, 128, 128)
-            };
-
-            private string[] _messages =
-            {
-                "Checkmate",
-                "Winner",
-                "Draw"
             };
 
             public GameOverHandler(Program program)
@@ -51,8 +33,8 @@ namespace IngameScript
             public override void ClickBox(int index)
             {
             }
-            
-            private void BakeControls()
+
+            void BakeControls()
             {
                 var bk = _program.FindKing(PieceColor.Black);
                 var wk = _program.FindKing(PieceColor.White);
@@ -65,22 +47,19 @@ namespace IngameScript
 
                 var bkDead = _program.IsPositionInDanger(bk.Value, PieceColor.Black, _program._board);
                 var wkDead = _program.IsPositionInDanger(wk.Value, PieceColor.White, _program._board);
-
-                bkDead = true;
                 
-                //if (!bkDead && !wkDead)
+                if (!bkDead && !wkDead)
                 {
-                    // Draw
-                    //_sprites.AddRange(DrawTextBox(blackKingCell, _messages[2], colors[2], Color.White));
-                    //_sprites.AddRange(DrawTextBox(whiteKingCell, _messages[2], colors[2], Color.White));
+                    _sprites.AddRange(DrawTextBox(blackKingCell, DRAW, _colors[2], Color.White));
+                    _sprites.AddRange(DrawTextBox(whiteKingCell, DRAW, _colors[2], Color.White));
                 }
-                //else
+                else
                 {
                     var winner = bkDead ? whiteKingCell : blackKingCell;
                     var loser = wkDead ? whiteKingCell : blackKingCell;
                     
-                    _sprites.AddRange(DrawTextBox(loser, _messages[0], colors[0], Color.White));
-                    _sprites.AddRange(DrawTextBox(winner, _messages[1], colors[1], Color.White));
+                    _sprites.AddRange(DrawTextBox(loser, CHECKMATE, _colors[0], Color.White));
+                    _sprites.AddRange(DrawTextBox(winner, WINNER, _colors[1], Color.White));
                 }
                 
             }
@@ -101,13 +80,13 @@ namespace IngameScript
                 base.Dispose();
             }
 
-            StringBuilder tempSb = new StringBuilder();
-            
-            public MySprite[] DrawTextBox(RectangleF rectangle, string text, Color color, Color background)
+            readonly StringBuilder _tempSb = new StringBuilder();
+
+            MySprite[] DrawTextBox(RectangleF rectangle, string text, Color color, Color background)
             {
-                tempSb.Clear();
-                tempSb.Append(text);
-                var size = _program._panel.MeasureStringInPixels(tempSb, "White", 7 * _program._scale) + 2;
+                _tempSb.Clear();
+                _tempSb.Append(text);
+                var size = _program._panel.MeasureStringInPixels(_tempSb, "White", 7 * _program._scale) + 2;
                 
                 return new[]
                 {

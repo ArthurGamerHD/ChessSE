@@ -1,21 +1,4 @@
-﻿using Sandbox.Game.EntityComponents;
-using Sandbox.ModAPI.Ingame;
-using Sandbox.ModAPI.Interfaces;
-using SpaceEngineers.Game.ModAPI.Ingame;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Collections.Immutable;
-using System.Linq;
-using System.Text;
-using VRage;
-using VRage.Collections;
-using VRage.Game;
-using VRage.Game.Components;
-using VRage.Game.GUI.TextPanel;
-using VRage.Game.ModAPI.Ingame;
-using VRage.Game.ModAPI.Ingame.Utilities;
-using VRage.Game.ObjectBuilders.Definitions;
+﻿using Sandbox.ModAPI.Ingame;
 using VRageMath;
 
 namespace IngameScript
@@ -24,9 +7,9 @@ namespace IngameScript
     {
         Vector2 _cursor = Vector2.Zero;
 
-        private bool _wasCursorPressed;
+        bool _wasCursorPressed;
 
-        public void HandleInput()
+        void HandleInput()
         {
             if (_controller == null)
                 return;
@@ -42,16 +25,15 @@ namespace IngameScript
             _cursor = new Vector2(
                 MathHelper.Clamp(_controller.RotationIndicator.Y + _cursor.X, _viewBox.X, _viewBox.X + _viewBox.Width),
                 MathHelper.Clamp(_controller.RotationIndicator.X + _cursor.Y, _viewBox.Y, _viewBox.Y + _viewBox.Height));
-            
-            if (_wasCursorPressed && !_tool.IsActivated)
-                HandleClick();
 
-            _wasCursorPressed = _tool.IsActivated;
 
-            //_tool != null;
+                if (_wasCursorPressed && (!(_tool?.IsActivated ?? false) && _controller.RollIndicator < .25))
+                    HandleClick();
+
+                _wasCursorPressed = (_tool?.IsActivated ?? false) || _controller.RollIndicator > .25;
         }
 
-        private void HandleClick()
+        void HandleClick()
         {
             var hitbox = new RectangleF(_cursor - 1f, new Vector2(2f));
 

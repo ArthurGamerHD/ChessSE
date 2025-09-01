@@ -1,51 +1,36 @@
-﻿using Sandbox.Game.EntityComponents;
-using Sandbox.ModAPI.Ingame;
-using Sandbox.ModAPI.Interfaces;
-using SpaceEngineers.Game.ModAPI.Ingame;
-using System;
-using System.Collections;
+﻿using System;
 using System.Collections.Generic;
-using System.Collections.Immutable;
 using System.Linq;
-using System.Text;
-using VRage;
-using VRage.Collections;
-using VRage.Game;
-using VRage.Game.Components;
-using VRage.Game.GUI.TextPanel;
-using VRage.Game.ModAPI.Ingame;
-using VRage.Game.ModAPI.Ingame.Utilities;
-using VRage.Game.ObjectBuilders.Definitions;
 using VRageMath;
 
 namespace IngameScript
 {
     public partial class Program
     {
-        private Point? _checkPosition;
+        Point? _checkPosition;
 
-        private readonly Dictionary<Point, List<Point>> _availableMoves = new Dictionary<Point, List<Point>>();
-        private readonly Point[] _rookSteps = { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
+        readonly Dictionary<Point, List<Point>> _availableMoves = new Dictionary<Point, List<Point>>();
+        readonly Point[] _rookSteps = { new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1) };
 
-        private readonly Point[] _bishopSteps =
+        readonly Point[] _bishopSteps =
             { new Point(1, 1), new Point(-1, -1), new Point(-1, 1), new Point(1, -1) };
 
-        private readonly Point[] _knightSteps =
+        readonly Point[] _knightSteps =
         {
             new Point(2, 1), new Point(2, -1), new Point(-2, 1), new Point(-2, -1),
             new Point(1, 2), new Point(-1, 2), new Point(1, -2), new Point(-1, -2),
         };
 
-        private readonly Point[] _queenSteps =
+        readonly Point[] _queenSteps =
         {
             new Point(1, 0), new Point(-1, 0), new Point(0, 1), new Point(0, -1),
             new Point(1, 1), new Point(-1, -1), new Point(-1, 1), new Point(1, -1)
         };
 
-        private IEnumerator<bool> _coroutine;
-        byte[] _simulatedBoard = new byte[64];
-        
-        private IEnumerator<bool> GeneratePathFind()
+        IEnumerator<bool> _coroutine;
+        readonly byte[] _simulatedBoard = new byte[64];
+
+        IEnumerator<bool> GeneratePathFind()
         {
             Me.CustomData = string.Empty;
             var currentColor = (PieceColor)(_currentMove % 2);
@@ -109,8 +94,8 @@ namespace IngameScript
                 _controlOverlay = new GameOverHandler(this);
             }
         }
-        
-        private bool IsMoveValid(Point origin, Point destination, Point king, PieceColor color, PieceType type)
+
+        bool IsMoveValid(Point origin, Point destination, Point king, PieceColor color, PieceType type)
         {
             _board.CopyTo(_simulatedBoard, 0);
             
@@ -121,8 +106,8 @@ namespace IngameScript
 
             return !IsPositionInDanger(king, color, _simulatedBoard);
         }
-        
-        public Point? FindKing(PieceColor color)
+
+        Point? FindKing(PieceColor color)
         {
             var pattern = color == PieceColor.Black ? 0x06 : 0x16;
             
@@ -138,7 +123,7 @@ namespace IngameScript
             return null;
         }
 
-        private void PawnPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void PawnPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             var step = color == PieceColor.White ? -1 : 1;
 
@@ -185,7 +170,7 @@ namespace IngameScript
             }
         }
 
-        private void RookPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void RookPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             foreach (var step in _rookSteps)
             {
@@ -204,7 +189,7 @@ namespace IngameScript
             }
         }
 
-        private void KnightPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void KnightPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             foreach (var step in _knightSteps)
             {
@@ -216,7 +201,7 @@ namespace IngameScript
             }
         }
 
-        private void BishopPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void BishopPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             foreach (var step in _bishopSteps)
             {
@@ -235,7 +220,7 @@ namespace IngameScript
             }
         }
 
-        private void QueenPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void QueenPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             foreach (var step in _queenSteps)
             {
@@ -255,7 +240,7 @@ namespace IngameScript
             }
         }
 
-        private void KingPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
+        void KingPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
             foreach (var step in _queenSteps) // king is just a queen who doesn't practice cardio
             {
@@ -278,7 +263,7 @@ namespace IngameScript
             }
         }
 
-        private bool IsPositionInDanger(Point pos, PieceColor color, byte[] board)
+        bool IsPositionInDanger(Point pos, PieceColor color, byte[] board)
         {
             if (IsPositionInDangerFromPaw(pos, color, board) ||
                 IsPositionInDangerFromRook(pos, color, board) ||
@@ -289,7 +274,7 @@ namespace IngameScript
             return false;
         }
 
-        public bool IsPositionInDangerFromPaw(Point pos, PieceColor color, byte[] board)
+        bool IsPositionInDangerFromPaw(Point pos, PieceColor color, byte[] board)
         {
             var pawnAttackVector = color == PieceColor.Black
                 ? new[] { new Point(pos.X - 1, pos.Y + 1), new Point(pos.X + 1, pos.Y + 1) }
@@ -305,7 +290,7 @@ namespace IngameScript
             return false;
         }
 
-        public bool IsPositionInDangerFromRook(Point pos, PieceColor color, byte[] board)
+        bool IsPositionInDangerFromRook(Point pos, PieceColor color, byte[] board)
         {
             foreach (var step in _rookSteps)
             {
@@ -336,7 +321,7 @@ namespace IngameScript
             return false;
         }
 
-        public bool IsPositionInDangerFromBishop(Point pos, PieceColor color, byte[] board)
+        bool IsPositionInDangerFromBishop(Point pos, PieceColor color, byte[] board)
         {
             foreach (var step in _bishopSteps)
             {
@@ -368,7 +353,7 @@ namespace IngameScript
             return false;
         }
 
-        public bool IsPositionInDangerFromKnight(Point pos, PieceColor color, byte[] board)
+        bool IsPositionInDangerFromKnight(Point pos, PieceColor color, byte[] board)
         {
             foreach (var step in _knightSteps)
             {

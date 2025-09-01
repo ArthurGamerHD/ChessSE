@@ -1,27 +1,26 @@
-﻿using System;
-using System.Drawing;
+﻿using System.Drawing;
 using System.IO;
 using System.Text;
 
 namespace ConvertTextures
 {
-    class ConvertTexture
+    internal class ConvertTexture
     {
-        static Color[] _originalColors = {
+        static readonly Color[] _originalColors = {
             Color.FromArgb(0, 0, 0, 0),
             Color.FromArgb(255, 0, 0),
             Color.FromArgb(0, 255, 0),
             Color.FromArgb(0, 0, 255)
         };
 
-        static Color[] _colorsB = {
+        static readonly Color[] _colorsB = {
             Color.FromArgb(0, 0, 0, 0),
             Color.FromArgb(72, 72, 72),
             Color.FromArgb(36, 36, 36),
             Color.FromArgb(0, 0, 0)
         };
         
-        static Color[] _colorsW = {
+        static readonly Color[] _colorsW = {
             Color.FromArgb(0, 0, 0, 0),
             Color.FromArgb(255, 255, 255),
             Color.FromArgb(219, 219, 219),
@@ -29,9 +28,9 @@ namespace ConvertTextures
         };
 
 
-        static char[] charMap = { '.', '*', '#', ' ' };
+        static readonly char[] charMap = { '.', '*', '#', ' ' };
 
-        private static Dictionary<string, string> _textures = new Dictionary<string, string>();
+        static readonly Dictionary<string, string> _textures = new Dictionary<string, string>();
         
         public static void ConvertTextureMain()
         {
