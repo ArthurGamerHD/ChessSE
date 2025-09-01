@@ -143,7 +143,7 @@ namespace IngameScript
         }
 
         SpecialMoves GetSpecialMove(Point origin, Point target, byte[] board, PieceType type) =>
-            type == PieceType.Pawn && target.X != origin.X && GetCell(target, board) == 0
+            type == PieceType.Pawn && Math.Abs(origin.X -target.X) == 1 && GetCell(target, board) == 0
                 ? SpecialMoves.EnPassant
                 : type == PieceType.King && Math.Abs(origin.X - target.X) == 2
                     ? SpecialMoves.Castling

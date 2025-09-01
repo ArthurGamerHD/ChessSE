@@ -160,11 +160,11 @@ namespace IngameScript
             var lastMove = _history.Last();
             var pieceType = GetPieceType(GetCell(lastMove.Item2));
 
-            if (pieceType != PieceType.Pawn)
+            if (pieceType != PieceType.Pawn || Math.Abs(lastMove.Item1.X - point.X) != 1)
                 return;
 
-            if ((color == PieceColor.White && _history.Last().Item1.Y == 1 && _history.Last().Item2.Y == 3) ||
-                (color == PieceColor.Black && _history.Last().Item1.Y == 6 && _history.Last().Item2.Y == 4))
+            if ((color == PieceColor.White && lastMove.Item1.Y == 1 && lastMove.Item2.Y == 3) ||
+                (color == PieceColor.Black && lastMove.Item1.Y == 6 && lastMove.Item2.Y == 4))
             {
                 possibleMoves.Add(new Point(lastMove.Item1.X, lastMove.Item1.Y - step));
             }
