@@ -5,14 +5,15 @@ namespace IngameScript
     [Flags]
     public enum Castling
     {
-        None = 0,
-        WhiteRookLeft = 1,
-        WhiteKing = 2,
-        WhiteRookRight = 4,
+        None = 0x0,
+        WhiteRookLeft = 0x1,
+        WhiteRookRight = 0x2,
+        WhiteKing = WhiteRookLeft | WhiteRookRight,
+
+        BlackRookRight = 0x4,
+        BlackRookLeft = 0x8,
+        BlackKing = BlackRookRight | BlackRookLeft,
         
-        BlackRookRight = 8,
-        BlackKing = 16,
-        BlackRookLeft = 32,
-        Full = 63
+        Full = WhiteKing | BlackKing
     }
 }

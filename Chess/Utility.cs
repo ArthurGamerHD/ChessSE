@@ -22,7 +22,7 @@ namespace IngameScript
 {
     public partial class Program : MyGridProgram
     {
-        private PieceType GetPieceType(byte? cell)
+        private static PieceType GetPieceType(byte? cell)
         {
             if (cell == null)
                 return PieceType.Empty;
@@ -58,7 +58,7 @@ namespace IngameScript
             return null;
         }
         
-        PieceColor GetColor(byte cell) =>
+        static PieceColor GetColor(byte cell) =>
             cell == 0 ? PieceColor.None : (cell & 0x10) == 0x10 ? PieceColor.White : PieceColor.Black;
     }
 }

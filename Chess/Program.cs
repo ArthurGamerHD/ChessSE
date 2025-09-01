@@ -91,8 +91,9 @@ namespace IngameScript
             _controller = GridTerminalSystem.GetBlockWithName("Helm") as IMyShipController;
             _tool = GridTerminalSystem.GetBlockWithName("Tool") as IMyShipToolBase;
 
-            LoadData();
+            Load();
             GenerateBoardVisual();
+            PopulateHistory();
 
             for (int x = 0; x < _boardSide; x++)
             for (int y = 0; y < _boardSide; y++)
@@ -109,6 +110,8 @@ namespace IngameScript
 
         public void Save()
         {
+            _ini.Clear();
+
             char[] result = new char[_board.Length / 2];
 
             for (int i = 0; i < result.Length; i++)
@@ -121,11 +124,16 @@ namespace IngameScript
 
             _ini.Set("chess", "board", new string(result));
             _ini.Set("chess", "move", _currentMove);
+            _ini.Set("chess", "castling", (char)_availableCastling);
+
+            var history = new StringBuilder();
+            foreach (var pointPair in _history)
+                history.Append($"{pointPair.Item1.ToChar()}{pointPair.Item2.ToChar()}");
+
+            _ini.Set("chess", "history", history.ToString());
 
             Storage = _ini.ToString();
         }
-
-        private bool _override;
 
         public void Main(string argument, UpdateType updateSource)
         {
@@ -146,8 +154,6 @@ namespace IngameScript
 
         public void SafeMain(string argument, UpdateType updateSource)
         {
-            _override = false;
-
             HandleInput();
             HandleCoroutine();
 
@@ -157,11 +163,6 @@ namespace IngameScript
                 if (argument == "clear")
                 {
                     NewGame();
-                }
-                else if (argument.StartsWith("override"))
-                {
-                    argument = argument.Substring(9);
-                    _override = true;
                 }
 
                 switch (argument.Length)
@@ -211,7 +212,10 @@ namespace IngameScript
 
         public void EchoGameStatus()
         {
-            if (_selectedPieceType != PieceType.Empty)
+            if(_coroutine != null)
+                Echo("Processing...");
+            
+            if(_selectedPieceType != PieceType.Empty)
                 Echo("Selected Piece: " + _selectedColor + " " + _selectedPieceType);
 
             List<Point> moves;
@@ -226,6 +230,7 @@ namespace IngameScript
             }
 
             Echo("\nHistory:\n" + _historyText);
+
 #if DEBUG
             Echo(_tracker.Write());
 #endif
@@ -241,10 +246,12 @@ namespace IngameScript
             return TryExecuteActionAt(pointNullable.Value);
         }
 
-        public void LoadData()
+        public void Load()
         {
             try
             {
+                _ini.Clear();
+
                 _ini.TryParse(Storage);
 
                 var boardData = _ini.Get("chess", "board").ToString();
@@ -260,6 +267,19 @@ namespace IngameScript
                 }
 
                 _currentMove = _ini.Get("chess", "move").ToInt32();
+                _availableCastling = (Castling)_ini.Get("chess", "castling").ToChar((char)Castling.Full);
+
+                var history = _ini.Get("chess", "history").ToString();
+
+                if (history.Length > 4096)
+                    throw new Exception("Corrupted History.");
+
+                if (history.Length != 0 && history.Length % 2 == 0)
+                {
+                    _history.Clear();
+                    for (var index = 0; index < history.Length; index += 2)
+                        _history.Add(new MyTuple<Point, Point>(history[index].ToPoint(), history[index + 1].ToPoint()));
+                }
             }
             catch (Exception e)
             {
@@ -269,14 +289,21 @@ namespace IngameScript
             }
         }
 
+        public void PopulateHistory()
+        {
+            _historyText = string.Empty;
+            for (var index = 0; index < _history.Count; index++) 
+                _historyText = $"{index+1}. {ToChessMove(_history[index].Item1)} > {ToChessMove(_history[index].Item2)}" + "\n" +  _historyText;
+        }
+
         public void HandleCoroutine()
         {
-            if (_coroutine == null) 
+            if (_coroutine == null)
                 return;
-
-            Runtime.UpdateFrequency |= UpdateFrequency.Once;
             
-            if (_coroutine.MoveNext()) 
+            Runtime.UpdateFrequency |= UpdateFrequency.Once;
+
+            if (_coroutine.MoveNext())
                 return;
 
             _coroutine.Dispose();

@@ -47,6 +47,7 @@ namespace IngameScript
         
         private IEnumerator<bool> GeneratePathFind()
         {
+            Me.CustomData = string.Empty;
             var currentColor = (PieceColor)(_currentMove % 2);
             var kingPosition = FindKing(currentColor);
             if(kingPosition == null)
@@ -92,10 +93,10 @@ namespace IngameScript
                     default: // empty cell should never move
                         throw new Exception();
                 }
-
+                
                 for (int i = 0; i < possibleMoves.Count; i++)
                 {
-                    if (IsMoveValid(point, possibleMoves[i], kingPosition.Value, color)) 
+                    if (IsMoveValid(point, possibleMoves[i], kingPosition.Value, color, type)) 
                         continue;
                     possibleMoves.RemoveAtFast(i);
                     i--;
@@ -109,14 +110,13 @@ namespace IngameScript
             }
         }
         
-        private bool IsMoveValid(Point origin, Point destination, Point king, PieceColor color)
+        private bool IsMoveValid(Point origin, Point destination, Point king, PieceColor color, PieceType type)
         {
             _board.CopyTo(_simulatedBoard, 0);
             
-            _simulatedBoard[PointToIndex(destination)] = _simulatedBoard[PointToIndex(origin)];
-            _simulatedBoard[PointToIndex(origin)] = 0;
+            Move(origin, destination, _simulatedBoard, GetSpecialMove(origin, destination, _simulatedBoard, type));
 
-            if(origin == king)
+            if (origin == king) 
                 king = destination;
 
             return !IsPositionInDanger(king, color, _simulatedBoard);
@@ -253,23 +253,28 @@ namespace IngameScript
                         break;
                 }
             }
-
-            Echo(possibleMoves.Count.ToString());
-            Echo(_queenSteps.Length.ToString());
         }
 
         private void KingPathFinder(List<Point> possibleMoves, Point point, PieceColor color)
         {
-            foreach (var step in _queenSteps)
+            foreach (var step in _queenSteps) // king is just a queen who doesn't practice cardio
             {
                 var current = new Point(point.X + step.X, point.Y + step.Y);
                 var cell = GetCell(current);
                 if (cell == null || GetColor(cell.Value) == color)
                     continue;
 
-
-                if (!IsPositionInDanger(current, color, _board))
-                    possibleMoves.Add(current);
+                //if (!IsPositionInDanger(current, color, _board)) //(think this is not needed since the simulation already takes care of that)
+                possibleMoves.Add(current);
+            }
+            
+            if (color == PieceColor.White && _availableCastling.HasFlag(Castling.WhiteKing) || _availableCastling.HasFlag(Castling.BlackKing))
+            {
+                if ((_availableCastling & (Castling)10) != 0 && GetCell(new Point(point.X + 1, point.Y)) + GetCell(new Point(point.X + 2, point.Y)) == 0)
+                    possibleMoves.Add(new Point(point.X + 2, point.Y));
+                
+                if ((_availableCastling & (Castling)5) != 0 && GetCell(new Point(point.X - 1, point.Y)) + GetCell(new Point(point.X - 2, point.Y)) + GetCell(new Point(point.X - 3, point.Y)) == 0)
+                    possibleMoves.Add(new Point(point.X - 2, point.Y));
             }
         }
 
@@ -280,7 +285,6 @@ namespace IngameScript
                 IsPositionInDangerFromBishop(pos, color, board) ||
                 IsPositionInDangerFromKnight(pos, color, board))
                 return true;
-
 
             return false;
         }
@@ -295,9 +299,7 @@ namespace IngameScript
             {
                 var cell = GetCell(vector, board);
                 if (cell > 0 && GetColor(cell.Value) != color && GetPieceType(cell) == PieceType.Pawn)
-                {
                     return true;
-                }
             }
 
             return false;
@@ -323,9 +325,7 @@ namespace IngameScript
 
                     if (cellType == PieceType.Rook || cellType == PieceType.Queen ||
                         (cellType == PieceType.King && distance == 0))
-                    {
                         return true;
-                    }
 
                     distance++;
                     if (cell != 0)
@@ -356,9 +356,7 @@ namespace IngameScript
 
                     if (cellType == PieceType.Bishop || cellType == PieceType.Queen ||
                         (cellType == PieceType.King && distance == 0))
-                    {
                         return true;
-                    }
 
                     distance++;
 
@@ -385,9 +383,7 @@ namespace IngameScript
                 var cellType = GetPieceType(cell);
 
                 if (cellType == PieceType.Knight)
-                {
                     return true;
-                }
 
                 if (cell != 0)
                     break;

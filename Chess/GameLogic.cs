@@ -81,7 +81,7 @@ namespace IngameScript
                 return ActionResult.Unselected;
             }
 
-            return TryMove(SelectedTile.Value, point, !_override);
+            return TryMove(SelectedTile.Value, point, _board);
         }
 
         private Point? TrySelect(Point selection)
@@ -91,87 +91,116 @@ namespace IngameScript
             if (cellData == 0)
                 return null;
 
-            if (_override || (PieceColor)(_currentMove % 2) == GetColor(cellData))
+            if ((PieceColor)(_currentMove % 2) == GetColor(cellData))
                 return selection;
 
             return null;
         }
 
-        private ActionResult TryMove(Point origin, Point target, bool checkValidity = true)
+        private ActionResult TryMove(Point origin, Point target, byte[] board, bool checkValidity = true)
         {
-            var targetIndex = PointToIndex(target);
             if (checkValidity && !_availableMoves.ContainsKey(origin))
                 return ActionResult.FailToMove;
-
-            var type = _selectedPieceType;
-            var color = _selectedColor;
 
             if (checkValidity && !_availableMoves[origin].Any(a => a.X == target.X && a.Y == target.Y))
                 return ActionResult.FailToMove;
 
             SelectedTile = null;
 
-            var cellToMove = GetCell(origin);
-
-            if (cellToMove == 0 || cellToMove == null)
+            var cellToMove = GetCell(origin, board) ?? 0;
+            if (cellToMove == 0)
                 return ActionResult.FailToMove;
 
-            var isEnPassant = type == PieceType.Pawn && target.X != origin.X && _board[targetIndex] == 0
-                ? SpecialMoves.EnPassant
-                : 0;
+            var type = GetPieceType(cellToMove);
+            var specialMove = GetSpecialMove(origin, target, board, type);
 
+            var color = GetColor(cellToMove);
             if (type == PieceType.Pawn && ((target.Y == 0 && color == PieceColor.White) ||
-                                           (target.Y == 7 && color == PieceColor.Black)))
+                                                          (target.Y == 7 && color == PieceColor.Black)))
                 _controlOverlay = new PromotionHandler(target, origin, this);
             else
-                Move(origin, target, !_override, isEnPassant);
-
+                ExecuteMove(origin, target, board, specialMove);
 
             return ActionResult.Success;
         }
 
-        private void Move(Point origin, Point target, bool addToHistory = true,
-            SpecialMoves specialMove = SpecialMoves.None)
+        private void ExecuteMove(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
         {
-            var originIndex = PointToIndex(origin);
-            var targetIndex = PointToIndex(target);
-            var cellToMove = GetCell(origin) ?? 0;
-
-            if (specialMove == SpecialMoves.EnPassant)
-                _board[PointToIndex(new Point(target.X, origin.Y))] = 0;
-
+            Move(origin, target, board, specialMove);
+            
             if (_availableCastling != Castling.None)
                 UpdateCastling(origin);
-            
-            _board[originIndex] = 0;
-            _board[targetIndex] = cellToMove;
 
-            if (addToHistory)
+            _currentMove++;
+            _history.Add(new MyTuple<Point, Point>(origin, target));
+            var text = $"{_currentMove}. {ToChessMove(origin)} > {ToChessMove(target)}";
+
+            switch (specialMove)
             {
-                _history.Add(new MyTuple<Point, Point>(origin, target));
-                _currentMove++;
-                var text = $"{_currentMove}. {ToChessMove(origin)} > {ToChessMove(target)}";
+                case SpecialMoves.Promotion:
+                    text += $" {GetPieceType(GetCell(target))}";
+                    break;
 
-                if (specialMove == SpecialMoves.Promotion)
-                    text += $" {GetPieceType(_board[targetIndex])}";
+                case SpecialMoves.EnPassant:
+                    text += $" En Passant";
+                    break;
 
-                _historyText = text + "\n" + _historyText;
+                case SpecialMoves.Castling:
+                    text += $" Castling";
+                    break;
             }
+
+            _historyText = text + "\n" + _historyText;
 
             _coroutine = GeneratePathFind();
             Runtime.UpdateFrequency |= UpdateFrequency.Once;
         }
 
+        private SpecialMoves GetSpecialMove(Point origin, Point target, byte[] board, PieceType type) =>
+            type == PieceType.Pawn && target.X != origin.X && GetCell(target, board) == 0
+                ? SpecialMoves.EnPassant
+                : type == PieceType.King && Math.Abs(origin.X - target.X) == 2
+                    ? SpecialMoves.Castling
+                    : 0;
+
+        private void Move(Point origin, Point target, byte[] board, SpecialMoves specialMove = SpecialMoves.None)
+        {
+            var originIndex = PointToIndex(origin);
+            var targetIndex = PointToIndex(target);
+            var cellToMove = board[originIndex];
+
+            switch (specialMove)
+            {
+                case SpecialMoves.EnPassant:
+                    board[PointToIndex(new Point(target.X, origin.Y))] = 0;
+                    break;
+                case SpecialMoves.Castling:
+                {
+                    var direction = origin.X - target.X < 0 ? 1 : -1;
+                    var distance = direction > 0 ? 3 : 4;
+                    var rookPos = new Point(origin.X + (distance * direction), origin.Y);
+                    var rookIndex = PointToIndex(rookPos);
+                    var rook = board[rookIndex];
+                    board[rookIndex] = 0;
+                    board[PointToIndex(new Point(rookPos.X + (distance - 1) * -direction, origin.Y))] = rook;
+                    break;
+                }
+            }
+
+            board[originIndex] = 0;
+            board[targetIndex] = cellToMove;
+        }
+
         void UpdateCastling(Point origin)
         {
-            if (origin.Y != 0 && origin.Y != _boardSide - 1) 
+            if (origin.Y != 0 && origin.Y != _boardSide - 1)
                 return;
-            
+
             if (origin.X == 0)
                 _availableCastling &= origin.Y == 0 ? ~Castling.BlackRookRight : ~Castling.WhiteRookLeft;
-            else if (origin.X == _boardSide - 1) 
+            else if (origin.X == _boardSide - 1)
                 _availableCastling &= origin.Y == 0 ? ~Castling.BlackRookLeft : ~Castling.WhiteRookRight;
-            else if (GetPieceType(GetCell(origin)) == PieceType.King) 
+            else if (origin.X == 4)
                 _availableCastling &= origin.Y == 0 ? ~Castling.BlackKing : ~Castling.WhiteKing;
         }
     }

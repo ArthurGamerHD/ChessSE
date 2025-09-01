@@ -56,7 +56,7 @@ namespace IngameScript
                 {
                     _program._board[_index] &= 0xF0; // remove the piece type but keep the color
                     _program._board[_index] |= value;
-                    _program.Move(_origin, _target, true, SpecialMoves.Promotion);
+                    _program.ExecuteMove(_origin, _target, _program._board, SpecialMoves.Promotion);
                 }
 
                 Dispose();
