@@ -59,16 +59,15 @@ namespace IngameScript
                 if (hitbox.Intersects(cell))
                 {
 
-                    var point = new Point(index % _boardSide, index / _boardSide);
+                    var point = new Point(index % 8, index / 8);
 
                     if (_playingAsBlack)
                     {
-                        point = new Point(_boardSide - point.X - 1, _boardSide - point.Y - 1);
+                        point = new Point(8 - point.X - 1, 8 - point.Y - 1);
                     }
                     
-                    TryExecuteActionAt(point);
-                    
-                    SelectedTile = TrySelect(point);
+                    _chessBoard.TryExecuteActionAt((byte)PointToIndex(point));
+                    _chessBoard.TrySelect((byte)PointToIndex(point));
                 }
             }
         }

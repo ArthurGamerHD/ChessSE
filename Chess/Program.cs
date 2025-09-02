@@ -1,4 +1,5 @@
 ﻿// ReSharper disable RedundantUsingDirective
+
 using Sandbox.Game.EntityComponents;
 using Sandbox.ModAPI.Ingame;
 using Sandbox.ModAPI.Interfaces;
@@ -27,10 +28,13 @@ namespace IngameScript
         bool _showDangers;
 
 #if DEBUG
-        RuntimeTracker _tracker = null;
-#endif
+        RuntimeTracker _tracker;
 
-        readonly byte[] _board = new byte[64];
+        public static List<MySprite> DebugSprites;
+        public static Program Instance;
+        public List<MySprite> _debugSprites = new List<MySprite>();
+        
+#endif
 
         readonly List<MyTuple<Point, Point>> _history = new List<MyTuple<Point, Point>>();
 
@@ -47,36 +51,8 @@ namespace IngameScript
         float _scale;
         float _padding;
 
-        int _boardSide;
-
-        Point? _selectedTile;
-
-        Point? SelectedTile
-        {
-            get { return _selectedTile; }
-            set
-            {
-                _selectedTile = value;
-
-                if (value == null)
-                {
-                    _selectedColor = PieceColor.None;
-                    _selectedPieceType = PieceType.Empty;
-                }
-                else
-                {
-                    var cell = _board[PointToIndex(value.Value)];
-                    _selectedColor = GetColor(cell);
-                    _selectedPieceType = (PieceType)(cell & 0xEF);
-                }
-            }
-        }
-
-        PieceType _selectedPieceType = PieceType.Empty;
-
-        PieceColor _selectedColor = PieceColor.None;
-
         readonly MyIni _ini = new MyIni();
+        Control _controlOverlay;
 
         public Program()
         {
@@ -93,6 +69,27 @@ namespace IngameScript
 #if DEBUG
             _tracker = new RuntimeTracker(this);
 #endif
+
+            _chessBoard.OnPromotion += ChessBoardOnPromotion;
+            _chessBoard.OnGameOver += ChessBoardOnGameOver;
+        }
+
+        void ChessBoardOnGameOver()
+        {
+            _controlOverlay = new GameOverHandler(this);
+        }
+
+        void ChessBoardOnPromotion(byte origin, byte target)
+        {
+            _controlOverlay = new PromotionHandler(target, origin, this);
+        }
+
+
+        static Point ByteToPoint(byte index)
+        {
+            int x = index & 7; // lower 3 bits -> X (0–7)
+            int y = index >> 3; // upper 3 bits -> Y (0–7)
+            return new Point(x, y);
         }
 
         void ReloadProgram()
@@ -105,12 +102,6 @@ namespace IngameScript
             BakeBoardVisual();
             PopulateHistory();
 
-            for (int x = 0; x < _boardSide; x++)
-            for (int y = 0; y < _boardSide; y++)
-                _availableMoves[new Point(x, y)] = new List<Point>();
-
-            _coroutine = GeneratePathFind();
-
             Runtime.UpdateFrequency = UpdateFrequency.Update100;
             Runtime.UpdateFrequency |= UpdateFrequency.Once;
         }
@@ -119,19 +110,19 @@ namespace IngameScript
         {
             _ini.Clear();
 
-            char[] result = new char[_board.Length / 2];
+            char[] result = new char[_chessBoard.RawBoard.Length / 2];
 
             for (int i = 0; i < result.Length; i++)
             {
-                byte b1 = _board[i * 2];
-                byte b2 = _board[i * 2 + 1];
+                byte b1 = _chessBoard.RawBoard[i * 2];
+                byte b2 = _chessBoard.RawBoard[i * 2 + 1];
 
                 result[i] = (char)((b1 << 8) | b2);
             }
 
             _ini.Set("chess", "board", new string(result));
             _ini.Set("chess", "move", _currentMove);
-            _ini.Set("chess", "castling", (char)_availableCastling);
+            _ini.Set("chess", "castling", (char)_chessBoard.AvailableCastling);
 
             var history = new StringBuilder();
             foreach (var pointPair in _history)
@@ -152,18 +143,18 @@ namespace IngameScript
 
                 var boardData = _ini.Get("chess", "board").ToString();
 
-                if (boardData.Length != _board.Length / 2)
+                if (boardData.Length != _chessBoard.RawBoard.Length / 2)
                     throw new Exception("Invalid data length.");
 
                 for (int i = 0; i < boardData.Length; i++)
                 {
                     char c = boardData[i];
-                    _board[i * 2] = (byte)(c >> 8);
-                    _board[i * 2 + 1] = (byte)(c & 0xFF);
+                    _chessBoard.RawBoard[i * 2] = (byte)(c >> 8);
+                    _chessBoard.RawBoard[i * 2 + 1] = (byte)(c & 0xFF);
                 }
 
                 _currentMove = _ini.Get("chess", "move").ToInt32();
-                _availableCastling = (Castling)_ini.Get("chess", "castling").ToChar((char)Castling.Full);
+                _chessBoard.AvailableCastling = (Castling)_ini.Get("chess", "castling").ToChar((char)Castling.Full);
 
                 var history = _ini.Get("chess", "history").ToString();
 
@@ -181,21 +172,27 @@ namespace IngameScript
             {
                 Echo(e.Message);
 
-                NewGame();
+                _chessBoard.NewBoard();
             }
         }
 
         void PopulateHistory()
         {
             _historyText = string.Empty;
-            for (var index = 0; index < _history.Count; index++) 
-                _historyText = $"{index+1}. {ToChessMove(_history[index].Item1)} > {ToChessMove(_history[index].Item2)}" + "\n" +  _historyText;
+            for (var index = 0; index < _history.Count; index++)
+                _historyText =
+                    $"{index + 1}. {ToChessMove(_history[index].Item1)} > {ToChessMove(_history[index].Item2)}" + "\n" +
+                    _historyText;
         }
-        
+
         public void Main(string argument, UpdateType updateSource)
         {
             try
             {
+#if DEBUG
+                DebugSprites = _debugSprites;
+                Instance = this;
+#endif
                 SafeMain(argument, updateSource);
             }
             catch (Exception e)
@@ -204,6 +201,11 @@ namespace IngameScript
                 throw;
             }
 #if DEBUG
+            finally
+            {
+                DebugSprites = null;
+            }
+
             _tracker.AddInstructions();
             _tracker.AddRuntime();
 #endif
@@ -212,16 +214,16 @@ namespace IngameScript
         void SafeMain(string argument, UpdateType updateSource)
         {
             HandleInput();
-            HandleCoroutine();
 
             if (argument != "")
             {
                 argument = argument.ToLower();
-                
+
                 switch (argument)
-                { // todo: better handle arguments
+                {
+                    // todo: better handle arguments
                     case "clear":
-                        NewGame();
+                        _chessBoard.NewBoard();
                         break;
                     case "flip":
                         _playingAsBlack = !_playingAsBlack;
@@ -238,7 +240,7 @@ namespace IngameScript
                 {
                     case 4:
                     {
-                        _selectedTile = null; // ignore previous selected tile if the input is a direct command
+                        _chessBoard.Unselect(); // ignore previous selected tile if the input is a direct command
                         var result = TryRunArgument(argument.Substring(0, 2));
                         Echo(result == ActionResult.Selected
                             ? _actionsLoc[TryRunArgument(argument.Substring(2, 2))]
@@ -256,10 +258,17 @@ namespace IngameScript
             if (_controlOverlay?.Disposed ?? false)
                 _controlOverlay = null;
 
+
+            _chessBoard.Tick();
+
+            if (_chessBoard.Queue.Any())
+                Runtime.UpdateFrequency |= UpdateFrequency.Once;
+
             if ((updateSource & UpdateType.Update10) == 0 &&
                 (updateSource & UpdateType.Update100) == 0 &&
                 (updateSource & UpdateType.Terminal) == 0)
                 return;
+
 
             using (var frame = _panel.DrawFrame())
             {
@@ -270,7 +279,7 @@ namespace IngameScript
                 _controlOverlay?.Render(frame);
 #if DEBUG
                 if (_tracker != null)
-                    RenderInfo(frame);
+                    RenderDebug(frame);
 #endif
                 if (_controller?.IsUnderControl ?? false)
                     RenderCursor(frame);
@@ -281,14 +290,33 @@ namespace IngameScript
 
         void EchoGameStatus()
         {
-            if(_coroutine != null)
+            if (_chessBoard.Queue.Any())
                 Echo("Processing...");
-            
-            if(_selectedPieceType != PieceType.Empty)
-                Echo("Selected Piece: " + _selectedColor + " " + _selectedPieceType);
 
-            List<Point> moves;
-            if (_selectedTile != null && _availableMoves.TryGetValue(_selectedTile.Value, out moves))
+            StringBuilder v2 = null, v1 = null;
+            foreach (var keypair in _chessBoard.AvailableMoves.Where(a => a.Value.Any()))
+            {
+                v2 = new StringBuilder(ToChessMove(keypair.Key) + ": ");
+                keypair.Value.ForEach(a => v2.Append(ToChessMove(a) + ", "));
+            }
+
+            foreach (var keypair in _chessBoard.AvailableMoves.Where(a => a.Value.Any()))
+            {
+                v1 = new StringBuilder(ToChessMove(keypair.Key) + ": ");
+                keypair.Value.ForEach(a => v1.Append(ToChessMove(a) + ", "));
+            }
+
+            if (v2?.ToString() != v1?.ToString())
+                Echo("WARNING, INCONSISTENT MOVEMENTS");
+
+            Echo(v2?.ToString());
+
+            if (_chessBoard.SelectedTile != null)
+                Echo("Selected Piece: " + GetColor(_chessBoard.SelectedTile.Value) + " " + GetPieceType(_chessBoard.SelectedTile.Value));
+
+            List<byte> moves;
+            if (_chessBoard.SelectedTile != null &&
+                _chessBoard.AvailableMoves.TryGetValue(_chessBoard.SelectedTile.Value, out moves))
             {
                 var sb = new StringBuilder();
                 sb.AppendLine("Available Moves: ");
@@ -312,21 +340,7 @@ namespace IngameScript
             if (pointNullable == null)
                 return ActionResult.FailToParse;
 
-            return TryExecuteActionAt(pointNullable.Value);
-        }
-
-        void HandleCoroutine()
-        {
-            if (_coroutine == null)
-                return;
-            
-            Runtime.UpdateFrequency |= UpdateFrequency.Once;
-
-            if (_coroutine.MoveNext())
-                return;
-
-            _coroutine.Dispose();
-            _coroutine = null;
+            return _chessBoard.TryExecuteActionAt(PointToIndex(pointNullable.Value));
         }
     }
 }

@@ -96,7 +96,7 @@ namespace IngameScript
                     sb.Replace('\u0003', TEXTURE_ATLAS[2]);
                     return sb.ToString();
                 }
-                case 0x10:
+                case 0x8:
                     sb.Replace('\u0001', TEXTURE_ATLAS[3]);
                     sb.Replace('\u0002', TEXTURE_ATLAS[4]);
                     sb.Replace('\u0003', TEXTURE_ATLAS[5]);
@@ -107,7 +107,7 @@ namespace IngameScript
 
         string GetTextureFromId(byte textureId)
         {
-            var textureIndex = (byte)(textureId & 0xEF);
+            var textureIndex = (byte)(textureId & 0xF7);
             if (textureIndex == 0)
                 return string.Empty;
 
@@ -139,7 +139,7 @@ namespace IngameScript
                 }
             }
 
-            data = ApplyTextureTint(texture, textureId & 0x10);
+            data = ApplyTextureTint(texture, textureId & 0x8);
             _textureCache[textureId] = data;
 
             return data;
@@ -150,8 +150,9 @@ namespace IngameScript
             for (var index = 0; index < _gridCells.Length; index++)
             {
                 var grid = GetGridCell(index);
-
-                var cell = _board[index];
+                
+                var cell = _chessBoard.RawBoard[index];
+                
                 if (cell == 0)
                     continue;
 
@@ -174,31 +175,32 @@ namespace IngameScript
                 frame.Add(DrawRectangle(GetGridCell(PointToIndex(last.Item2)), color));
             }
 
-            if (SelectedTile != null)
+            if (_chessBoard.SelectedTile != null)
             {
-                frame.Add(DrawRectangle(GetGridCell(PointToIndex(SelectedTile.Value)), color));
+                frame.Add(DrawRectangle(GetGridCell(_chessBoard.SelectedTile.Value), color));
             }
 
-            if (_selectedTile != null && _availableMoves[_selectedTile.Value] != null)
+            if (_chessBoard.SelectedTile != null && _chessBoard.AvailableMoves[_chessBoard.SelectedTile.Value] != null)
             {
-                foreach (var move in _availableMoves[_selectedTile.Value])
+                foreach (var move in _chessBoard.AvailableMoves[_chessBoard.SelectedTile.Value])
                 {
-                    color = _showDangers && IsPositionInDanger(move, _selectedColor, _board)
+                    color = _showDangers && _chessBoard.Pathfind.IsPositionInCheck(move, GetColor(_chessBoard.SelectedTile.Value), _chessBoard.RawBoard)
                         ? _boardColors[4]
                         : _boardColors[3];
-                    var gridCell = GetGridCell(move.X + move.Y * _boardSide);
-                    frame.Add(GetCell(move) != 0
+                    var gridCell = GetGridCell(move);
+                    frame.Add(_chessBoard.RawBoard[move] != 0
                         ? DrawCircleHollow(gridCell, _boardColors[3])
                         : DrawCircle(gridCell, color));
                 }
             }
 
+            /*
             if (_checkPosition != null)
             {
                 color = _boardColors[4];
-                frame.Add(DrawRectangle(GetGridCell(_checkPosition.Value.X + _checkPosition.Value.Y * _boardSide),
+                frame.Add(DrawRectangle(GetGridCell(_checkPosition.Value.X + _checkPosition.Value.Y * 8),
                     color));
-            }
+            }*/
         }
 
         void BakeBoardVisual()
@@ -212,9 +214,7 @@ namespace IngameScript
             _boardViewBox = new RectangleF((_viewBox.Width - gridSize) / 2, (_viewBox.Height - gridSize) / 2, gridSize,
                 gridSize);
 
-            _boardSide = (int)Math.Sqrt(_board.Length);
-
-            _gridCells = GetGridCells(_boardViewBox, _boardSide);
+            _gridCells = GetGridCells(_boardViewBox, 8);
 
             float cellSize = _gridCells[0].Width;
             var sb = new StringBuilder(GetTextureFromId(0x01));
@@ -238,8 +238,8 @@ namespace IngameScript
             var step = _playingAsBlack ? 1 : -1;
             var colorOffset = _playingAsBlack ? 1 : 0;
 
-            row = _playingAsBlack ? 1 : _boardSide;
-            for (var index = 0; index < _gridCells.Length; index += _boardSide)
+            row = _playingAsBlack ? 1 : 8;
+            for (var index = 0; index < _gridCells.Length; index += 8)
             {
                 _boardVisualCache.Add(new MySprite(SpriteType.TEXT, row.ToString(),
                     _gridCells[index].Position + new Vector2(_padding, 0), null,
@@ -247,9 +247,9 @@ namespace IngameScript
                 row += step;
             }
 
-            var column = _playingAsBlack ? (char)('a' + _boardSide - 1) : 'a';
+            var column = _playingAsBlack ? (char)('a' + 8 - 1) : 'a';
 
-            for (var index = _boardSide * (_boardSide - 1); index < _gridCells.Length; index++)
+            for (var index = 8 * (8 - 1); index < _gridCells.Length; index++)
             {
                 _boardVisualCache.Add(new MySprite(SpriteType.TEXT, column.ToString(),
                     new Vector2(_gridCells[index].Right - _padding, _gridCells[index].Bottom - 3 * _padding) -
@@ -322,9 +322,15 @@ namespace IngameScript
         void RenderBoard(MySpriteDrawFrame frame) => frame.AddRange(_boardVisualCache);
 
 #if DEBUG
-        private void RenderInfo(MySpriteDrawFrame frame) =>
-            frame.Add(new MySprite(SpriteType.TEXT, _tracker.WriteCompact(), new Vector2(_viewBox.Center.X, _viewBox.Y), null,
+        private void RenderDebug(MySpriteDrawFrame frame)
+        {
+            frame.Add(new MySprite(SpriteType.TEXT, _tracker.WriteCompact(), new Vector2(_viewBox.Center.X, _viewBox.Y),
+                null,
                 Color.Red, "Monospace", TextAlignment.CENTER, .4f));
+            
+            frame.AddRange(DebugSprites);
+            DebugSprites.Clear();
+        }
 #endif
     }
 }

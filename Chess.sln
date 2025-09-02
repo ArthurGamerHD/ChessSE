@@ -6,17 +6,17 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConvertTextures", "ConvertT
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
-		Debug|x64 = Debug|x64
 		Release|x64 = Release|x64
+		DEBUG|Any CPU = DEBUG|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
-		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.Debug|x64.ActiveCfg = Debug|x64
-		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.Debug|x64.Build.0 = Debug|x64
 		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.Release|x64.ActiveCfg = Release|x64
 		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.Release|x64.Build.0 = Release|x64
-		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.Debug|x64.ActiveCfg = Debug|Any CPU
-		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.Debug|x64.Build.0 = Debug|Any CPU
+		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.DEBUG|Any CPU.ActiveCfg = DEBUG|Any CPU
+		{715C0AF8-5BC3-4EFD-A679-0251B719FD97}.DEBUG|Any CPU.Build.0 = DEBUG|Any CPU
 		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.Release|x64.ActiveCfg = Release|Any CPU
 		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.Release|x64.Build.0 = Release|Any CPU
+		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.DEBUG|Any CPU.ActiveCfg = DEBUG|Any CPU
+		{DD17F947-4AA6-43B5-A4D9-140A51F5B59B}.DEBUG|Any CPU.Build.0 = DEBUG|Any CPU
 	EndGlobalSection
 EndGlobal

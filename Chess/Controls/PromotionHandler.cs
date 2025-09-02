@@ -20,15 +20,13 @@ namespace IngameScript
                 { 'r', 0x02 },
                 { 'b', 0x04 },
             };
+            
+            readonly byte _target;
+            readonly byte _origin;
 
-            readonly int _index;
-            readonly Point _target;
-            readonly Point _origin;
-
-            public PromotionHandler(Point target, Point origin, Program program)
+            public PromotionHandler(byte target, byte origin, Program program)
             {
                 this._program = program;
-                _index = program.PointToIndex(origin);
                 _target = target;
                 _origin = origin;
 
@@ -40,9 +38,9 @@ namespace IngameScript
                 byte value;
                 if (_promotions.TryGetValue(symbol, out value))
                 {
-                    _program._board[_index] &= 0xF0; // remove the piece type but keep the color
-                    _program._board[_index] |= value;
-                    _program.ExecuteMove(_origin, _target, _program._board, SpecialMoves.Promotion);
+                    _program._chessBoard.RawBoard[_origin] &= 0xF8; // remove the piece type but keep the color
+                    _program._chessBoard.RawBoard[_origin] |= value;
+                    _program._chessBoard.ExecuteMove(_origin, _target, _program._chessBoard.RawBoard, SpecialMoves.Promotion);
                 }
 
                 Dispose();
@@ -58,7 +56,7 @@ namespace IngameScript
 
             void BakeControls()
             {
-                var anchor = _program.GetGridCell(_program.PointToIndex(_target));
+                var anchor = _program.GetGridCell(_target);
                 var direction = Math.Abs(anchor.Y - _program._boardViewBox.Y) < 1 ? 1 : -1;
 
                 var header = new RectangleF(
@@ -82,7 +80,7 @@ namespace IngameScript
 
                 _sprites.Add(DrawRectangle(header, Color.LightGray));
 
-                var color = (_program._board[_index] & 0xF0);
+                var color = (_program. _chessBoard.RawBoard[_origin] & 0xF8);
 
                 for (var i = 0; i < _promotions.Count; i++)
                 {

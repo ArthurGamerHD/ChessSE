@@ -36,17 +36,17 @@ namespace IngameScript
 
             void BakeControls()
             {
-                var bk = _program.FindKing(PieceColor.Black);
-                var wk = _program.FindKing(PieceColor.White);
+                var bk = _program._chessBoard.FindKing(PieceColor.Black);
+                var wk = _program._chessBoard.FindKing(PieceColor.White);
                 
                 if(bk == null || wk == null)
                     return;
                 
-                var blackKingCell = _program.GetGridCell(_program.PointToIndex(bk.Value));
-                var whiteKingCell = _program.GetGridCell(_program.PointToIndex(wk.Value));
+                var blackKingCell = _program.GetGridCell(bk.Value);
+                var whiteKingCell = _program.GetGridCell(wk.Value);
 
-                var bkDead = _program.IsPositionInDanger(bk.Value, PieceColor.Black, _program._board);
-                var wkDead = _program.IsPositionInDanger(wk.Value, PieceColor.White, _program._board);
+                var bkDead = _program._chessBoard.IsPositionInCheck(bk.Value, PieceColor.Black);
+                var wkDead = _program._chessBoard.IsPositionInCheck(wk.Value, PieceColor.White);
                 
                 if (!bkDead && !wkDead)
                 {
