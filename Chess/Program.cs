@@ -25,10 +25,11 @@ namespace IngameScript
     public partial class Program : MyGridProgram
     {
         bool _playingAsBlack;
-        bool _showDangers;
+        bool _showDangers = true;
 
 #if DEBUG
         RuntimeTracker _tracker;
+        Random _random = new Random();
 
         public static List<MySprite> DebugSprites;
         public static Program Instance;
@@ -101,6 +102,8 @@ namespace IngameScript
             Load();
             BakeBoardVisual();
             PopulateHistory();
+
+            _cursor = _viewBox.Center;
 
             Runtime.UpdateFrequency = UpdateFrequency.Update100;
             Runtime.UpdateFrequency |= UpdateFrequency.Once;
@@ -312,7 +315,7 @@ namespace IngameScript
             Echo(v2?.ToString());
 
             if (_chessBoard.SelectedTile != null)
-                Echo("Selected Piece: " + GetColor(_chessBoard.SelectedTile.Value) + " " + GetPieceType(_chessBoard.SelectedTile.Value));
+                Echo("Selected Piece: " + ToChessMove(_chessBoard.SelectedTile.Value) + " " + GetColor(_chessBoard.SelectedTile.Value) + " " + GetPieceType(_chessBoard.RawBoard[_chessBoard.SelectedTile.Value]));
 
             List<byte> moves;
             if (_chessBoard.SelectedTile != null &&

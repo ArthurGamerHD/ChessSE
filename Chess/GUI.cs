@@ -91,15 +91,15 @@ namespace IngameScript
             {
                 case 0x0:
                 {
-                    sb.Replace('\u0001', TEXTURE_ATLAS[0]);
-                    sb.Replace('\u0002', TEXTURE_ATLAS[1]);
-                    sb.Replace('\u0003', TEXTURE_ATLAS[2]);
-                    return sb.ToString();
-                }
-                case 0x8:
                     sb.Replace('\u0001', TEXTURE_ATLAS[3]);
                     sb.Replace('\u0002', TEXTURE_ATLAS[4]);
                     sb.Replace('\u0003', TEXTURE_ATLAS[5]);
+                    return sb.ToString();
+                }
+                case 0x8:
+                    sb.Replace('\u0001', TEXTURE_ATLAS[0]);
+                    sb.Replace('\u0002', TEXTURE_ATLAS[1]);
+                    sb.Replace('\u0003', TEXTURE_ATLAS[2]);
                     return sb.ToString();
                 default: throw new Exception("Argument was Out of Range");
             }
@@ -184,7 +184,7 @@ namespace IngameScript
             {
                 foreach (var move in _chessBoard.AvailableMoves[_chessBoard.SelectedTile.Value])
                 {
-                    color = _showDangers && _chessBoard.Pathfind.IsPositionInCheck(move, GetColor(_chessBoard.SelectedTile.Value), _chessBoard.RawBoard)
+                    color = _showDangers && _chessBoard.Pathfind.IsPositionInCheck(move, GetColor(_chessBoard.RawBoard[_chessBoard.SelectedTile.Value]), _chessBoard.RawBoard)
                         ? _boardColors[4]
                         : _boardColors[3];
                     var gridCell = GetGridCell(move);
@@ -193,14 +193,13 @@ namespace IngameScript
                         : DrawCircle(gridCell, color));
                 }
             }
-
-            /*
-            if (_checkPosition != null)
+            
+            if (_chessBoard.CheckPosition != null)
             {
                 color = _boardColors[4];
-                frame.Add(DrawRectangle(GetGridCell(_checkPosition.Value.X + _checkPosition.Value.Y * 8),
+                frame.Add(DrawRectangle(GetGridCell(_chessBoard.CheckPosition.Value),
                     color));
-            }*/
+            }
         }
 
         void BakeBoardVisual()
@@ -286,12 +285,38 @@ namespace IngameScript
             sprite.Color = color;
             return sprite;
         }
+        
+        static MySprite DrawLine(Vector2 start, Vector2 finish, float width, Color color)
+        {
+            Vector2 position = 0.5f * (start + finish);
+            Vector2 dif = (start - finish);
+            var length = Math.Max(dif.Length(), width);
+            dif /= length;
+            var angle = (float)(Math.Sign(Vector2.Dot(dif, Vector2.UnitY)) * Math.Acos(Vector2.Dot(dif, Vector2.UnitX)));
+            return new MySprite(SpriteType.TEXTURE, "SquareSimple", position, new Vector2(length, width),  color, rotation: angle);
+        }
+        
+        static MySprite[] DrawArrow(Vector2 start, Vector2 finish, float width, Color color)
+        {
+            Vector2 position = 0.5f * (start + finish);
+            Vector2 dif = (start - finish);
+            var length = Math.Max(dif.Length(), width);
+            dif /= length;
+            var angle = (float)(Math.Sign(Vector2.Dot(dif, Vector2.UnitY)) * Math.Acos(Vector2.Dot(dif, Vector2.UnitX)));
+            return new[]
+            {
+                new MySprite(SpriteType.TEXTURE, "SquareSimple", position, new Vector2(length-(4*width), width), color,
+                    rotation: angle),
+                new MySprite(SpriteType.TEXTURE, "Arrow", finish, 8 * new Vector2(width, width), color,
+                    rotation: (float)(angle - (.5f * Math.PI))),
+            };
+        }
 
         void RenderCursor(MySpriteDrawFrame frame)
         {
             frame.Add(new MySprite(SpriteType.TEXTURE, "Textures\\FactionLogo\\Builders\\BuilderIcon_6.dds",
-                new Vector2(_cursor.X - (10), _cursor.Y + (9 * 1)), new Vector2(32, 32),
-                Color.Gray, null, TextAlignment.LEFT, -.56f));
+                new Vector2(_cursor.X - 5, _cursor.Y + 7), new Vector2(22, 32),
+                Color.Gray, null, TextAlignment.LEFT, -.6f));
         }
 
         static RectangleF[] GetGridCells(RectangleF frame, int gridSize)
@@ -329,7 +354,6 @@ namespace IngameScript
                 Color.Red, "Monospace", TextAlignment.CENTER, .4f));
             
             frame.AddRange(DebugSprites);
-            DebugSprites.Clear();
         }
 #endif
     }

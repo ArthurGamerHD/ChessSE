@@ -5,8 +5,6 @@ namespace IngameScript
 {
     public partial class Program : MyGridProgram
     {
-        static PieceType GetPieceType(byte? cell) => cell == null ? PieceType.Empty : (PieceType)(cell.Value & 0xF7);
-
         static byte PointToIndex(Point point) => (byte)((point.Y << 3) | point.X);
 
         RectangleF GetGridCell(int index) => _playingAsBlack ? _gridCells[_gridCells.Length - index - 1] : _gridCells[index];
@@ -35,7 +33,9 @@ namespace IngameScript
             return null;
         }
         
-        static PieceColor GetColor(byte cell) =>
-            cell == 0 ? PieceColor.None : (cell & 0x8) == 0x8 ? PieceColor.White : PieceColor.Black;
+        static PieceColor GetColor(byte cell) => cell == 0 ? PieceColor.None : (PieceColor)((cell & 0x8) >> 3);
+
+        static PieceType GetPieceType(byte cell) => (PieceType)(cell & 0x7);
+
     }
 }

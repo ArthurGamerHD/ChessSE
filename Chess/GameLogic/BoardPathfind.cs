@@ -22,7 +22,8 @@ namespace IngameScript
             sbyte[] _bishopSteps = { 9, 7 };
             sbyte[] _queenSteps = { 1, 8, 9, 7 };
             sbyte[] _knightSteps = { 17, 15, 10, 6 };
-            sbyte[] _directions = { 1, -1 };
+            sbyte[] _pawnSteps = { 7, 9 };
+            sbyte[] _directions = { -1, 1 };
 
             const int BREAKS_RIGHT_MASK = 33554946; // 1, 9, -7
             const int BREAKS_LEFT_MASK = -2139094912; // -1, -9, 7
@@ -32,7 +33,7 @@ namespace IngameScript
 
             public byte? FindKing(PieceColor color, byte[] board)
             {
-                var pattern = color == PieceColor.Black ? (byte)0x06 : (byte)0x0E;
+                var pattern = color == PieceColor.Black ? (byte)0x0E : (byte)0x06;
 
                 for (byte y = 0; y < 8; y++)
                 {
@@ -50,7 +51,7 @@ namespace IngameScript
             public IEnumerator<bool> GeneratePathFind(int currentMove, byte[] board, Dictionary<byte, List<byte>> moves)
             {
                 var currentColor = (PieceColor)(currentMove % 2);
-                var kingPosition = FindKing(currentColor, board); // now returns byte?
+                var kingPosition = FindKing(currentColor, board);
 
                 if (kingPosition == null)
                     yield break; // board should not be without a king
@@ -93,6 +94,7 @@ namespace IngameScript
                         default: // empty cell should never move
                             throw new Exception();
                     }
+
 
                     for (int i = 0; i < possibleMoves.Count; i++)
                     {
@@ -268,123 +270,145 @@ namespace IngameScript
             }
 
 
-            public bool IsPositionInCheck(byte pos, PieceColor color, byte[] board) =>
-                IsPositionInDanger(ByteToPoint(pos), color, board);
-
-            bool IsPositionInDanger(Point pos, PieceColor color, byte[] board) // Todo: Rewrite into BitWise operations
+            public bool IsPositionInCheck(byte pos, PieceColor color, byte[] board)
             {
-                if (IsPositionInDangerFromPaw(pos, color, board) ||
-                    IsPositionInDangerFromRook(pos, color, board) ||
-                    IsPositionInDangerFromBishop(pos, color, board) ||
-                    IsPositionInDangerFromKnight(pos, color, board))
-                    return true;
+                if (color == PieceColor.None)
+                    throw new Exception("Empty would never be in check");
 
-                return false;
+                return IsPositionInDangerFromPawn(pos, color, board) ||
+                       IsDangerFromSliding(pos, color, _rookSteps, PieceType.Rook, board) ||
+                       IsDangerFromSliding(pos, color, _bishopSteps, PieceType.Bishop, board) ||
+                       IsPositionInDangerFromKnight(pos, color, board);
             }
 
-            bool IsPositionInDangerFromPaw(Point pos, PieceColor color, byte[] board)
+            static bool DangerFromDirection(byte origin, PieceColor color, int step, byte[] board, PieceType pieceType)
             {
-                var pawnAttackVector = color == PieceColor.Black
-                    ? new[] { new Point(pos.X - 1, pos.Y + 1), new Point(pos.X + 1, pos.Y + 1) }
-                    : new[] { new Point(pos.X - 1, pos.Y - 1), new Point(pos.X + 1, pos.Y - 1) };
-
-                foreach (var vector in pawnAttackVector)
+                int distance = 0;
+#if DEBUG
+                var start = origin;
+#endif
+                while (true)
                 {
-                    var cell = GetCell(vector, board);
-                    if (cell > 0 && GetColor(cell.Value) != color && GetPieceType(cell) == PieceType.Pawn)
-                        return true;
-                }
+                    int next = origin + step;
+                    if (next < 0 || next >= 64) break; // Off the board
 
-                return false;
-            }
+                    int file = origin & 7;
+                    int stepIndex = step + 64; // Shift negative to positive index
 
-            bool IsPositionInDangerFromRook(Point pos, PieceColor color, byte[] board)
-            {
-                foreach (var direction in _directions)
-                foreach (var stepb in _rookSteps)
-                {
-                    var step = ByteToPoint((byte)(stepb * direction));
-                    var distance = 0;
-                    var targetCell = pos;
-                    while (true)
-                    {
-                        targetCell = new Point(targetCell.X + step.X, targetCell.Y + step.Y);
-
-                        var cell = GetCell(targetCell, board);
-                        if (cell == null || GetColor(cell.Value) == color)
-                            break;
-
-                        var cellType = GetPieceType(cell);
-
-                        if (cellType == PieceType.Rook || cellType == PieceType.Queen ||
-                            (cellType == PieceType.King && distance == 0))
-                            return true;
-
-                        distance++;
-                        if (cell != 0)
-                            break;
-                    }
-                }
-
-                return false;
-            }
-
-            bool IsPositionInDangerFromBishop(Point pos, PieceColor color, byte[] board)
-            {
-                foreach (var direction in _directions)
-                foreach (var stepb in _bishopSteps)
-                {
-                    var step = ByteToPoint((byte)(stepb * direction));
-
-                    var distance = 0;
-                    var targetCell = pos;
-                    while (true)
-                    {
-                        targetCell = new Point(targetCell.X + step.X, targetCell.Y + step.Y);
-
-                        var cell = GetCell(targetCell, board);
-                        if (cell == null || GetColor(cell.Value) == color)
-                            break;
-
-                        var cellType = GetPieceType(cell);
-
-                        if (cellType == PieceType.Bishop || cellType == PieceType.Queen ||
-                            (cellType == PieceType.King && distance == 0))
-                            return true;
-
-                        distance++;
-
-                        if (cell != 0)
-                            break;
-                    }
-                }
-
-                return false;
-            }
-
-            bool IsPositionInDangerFromKnight(Point pos, PieceColor color, byte[] board)
-            {
-                foreach (var direction in _directions)
-                foreach (var stepb in _knightSteps)
-                {
-                    var step = ByteToPoint((byte)(stepb * direction));
-                    var targetCell = new Point(pos.X + step.X, pos.Y + step.Y);
-
-
-                    var cell = GetCell(targetCell, board);
-                    if (cell == null || GetColor(cell.Value) == color)
+                    if ((file == 7 && ((BREAKS_RIGHT_MASK >> stepIndex) & 1) != 0) ||
+                        (file == 0 && ((BREAKS_LEFT_MASK >> stepIndex) & 1) != 0))
                         break;
 
-                    var cellType = GetPieceType(cell);
+                    byte nextPos = (byte)next;
+                    byte cell = board[next];
 
-                    if (cellType == PieceType.Knight)
-                        return true;
+                    if (GetColor(cell) == color)
+                        break; // Blocked by a piece of the same team
+
+
+                    if (GetPieceType(cell) == pieceType || GetPieceType(cell) == PieceType.Queen ||
+                        (distance == 0 && pieceType == PieceType.King))
+                    {
+#if DEBUG
+                        DebugSprites.AddRange(DrawArrow(
+                            Instance.GetGridCell(nextPos).Center,
+                            Instance.GetGridCell(start).Center,
+                            2, Color.Black
+                        ));
+#endif
+                        return true; // Danger from an Enemy Piece
+                    }
 
                     if (cell != 0)
-                        break;
+                        break; // Is an Enemy, but he can't hurt you (allegedly)
+
+                    distance++;
+                    origin = nextPos;
                 }
 
                 return false;
+            }
+
+            bool IsPositionInDangerFromPawn(byte pos, PieceColor color, byte[] board)
+            {
+                int file = pos & 7;
+                int dir = color == PieceColor.White ? -1 : 1;
+
+                foreach (var step in _pawnSteps)
+                {
+                    int next = pos + step * dir;
+                    if (next < 0 || next >= 64) continue;
+
+                    // prevent wrap-around
+                    int fileNext = next & 7;
+                    if (Math.Abs(fileNext - file) != 1) continue;
+
+                    byte piece = board[next];
+                    if (piece == 0) continue;
+
+                    if (GetPieceType(piece) == PieceType.Pawn && GetColor(piece) != color)
+                    {
+#if DEBUG
+                        DebugSprites.AddRange(DrawArrow(
+                            Instance.GetGridCell(next).Center,
+                            Instance.GetGridCell(pos).Center,
+                            2, Color.Black
+                        ));
+#endif
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+
+            bool IsDangerFromSliding(byte pos, PieceColor color, sbyte[] steps, PieceType baseType, byte[] board)
+            {
+                foreach (var direction in _directions)
+                foreach (var step in steps)
+                {
+                    if (DangerFromDirection(pos, color, step * direction, board, baseType))
+                        return true;
+                }
+
+                return false;
+            }
+
+            bool IsPositionInDangerFromKnight(byte pos, PieceColor color, byte[] board)
+            {
+                int file = pos & 7;
+                int rank = pos >> 3;
+                sbyte[] directions = { 1, -1 };
+
+                return _knightSteps.Any(step =>
+                    directions.Any(dir =>
+                    {
+                        int next = pos + step * dir;
+                        if (next < 0 || next >= 64) return false;
+
+                        int nextFile = next & 7;
+                        int nextRank = next >> 3;
+
+                        if (Math.Abs(nextFile - file) > 2 || Math.Abs(nextRank - rank) > 2)
+                            return false;
+
+                        byte piece = board[next];
+                        if (piece != 0 && GetColor(piece) != color && GetPieceType(piece) == PieceType.Knight)
+                        {
+#if DEBUG
+                            DebugSprites.AddRange(DrawArrow(
+                                Instance.GetGridCell(next).Center,
+                                Instance.GetGridCell(pos).Center,
+                                2, Color.Black
+                            ));
+#endif
+                            return true;
+                        }
+
+                        return false;
+                    })
+                );
             }
         }
     }

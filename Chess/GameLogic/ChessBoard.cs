@@ -11,7 +11,7 @@ namespace IngameScript
 
         public class ChessBoard
         {
-            int _currentMove = 0;
+            int _currentMove;
             
             public readonly byte[] RawBoard = new byte[64];
             public List<short> History = new List<short>();
@@ -22,12 +22,11 @@ namespace IngameScript
             public Queue<IEnumerator<bool>> Queue = new Queue<IEnumerator<bool>>();
 
             public byte? SelectedTile { get; private set; }
-            string HistoryText;
+            public string HistoryText { get; private set; }
             
             public BoardPathfind Pathfind {get;}
-
             static byte PointToIndex(byte x, byte y) => (byte)((y << 3) | x);
-            byte PointToIndex(Point p) => (byte)((p.Y << 3) | p.X);
+            
             static byte IndexToX(byte index) => (byte)(index & 7);
             static byte IndexToY(byte index) => (byte)(index >> 3);
             
@@ -61,19 +60,24 @@ namespace IngameScript
             }
 
             public Castling AvailableCastling { get; set; } = Castling.Full;
+            public byte? CheckPosition { get; private set; }
 
             void Reset()
             {
-                new byte[] { 2, 3, 4, 5, 6, 4, 3, 2 }.CopyTo(RawBoard, 0);
-                for (int i = 8; i < 16; i++) RawBoard[i] = 1;
+                new byte[] { 2, 3, 4, 5, 6, 4, 3, 2 }.CopyTo(RawBoard, 56);
+                for (int i = 48; i < 56; i++) RawBoard[i] = 1;
                 for (int i = 16; i < 48; i++) RawBoard[i] = 0;
-                for (int i = 48; i < 56; i++) RawBoard[i] = 9;
-                for (int x = 0; x < 8; x++) RawBoard[56 + x] = (byte)(RawBoard[x] | (1 << 3));
+                for (int i = 8; i < 16; i++) RawBoard[i] = 9;
+                for (int x = 0; x < 8; x++) RawBoard[x] = (byte)(RawBoard[56 + x] | (1 << 3));
             }
 
 
             public ActionResult TryExecuteActionAt(byte target)
             {
+#if DEBUG
+                DebugSprites.Clear();
+#endif
+                
                 if (SelectedTile == null)
                 {
                     SelectedTile = TrySelect(target);
@@ -93,6 +97,9 @@ namespace IngameScript
             {
                 var cellData = RawBoard[selection];
                 SelectedTile =  cellData != 0 && (PieceColor)(_currentMove % 2) == GetColor(cellData) ? selection : (byte?)null;
+
+                Queue.Enqueue(Pathfind.GeneratePathFind(_currentMove, RawBoard, AvailableMoves));
+
                 return SelectedTile;
             }
 
@@ -123,7 +130,7 @@ namespace IngameScript
                 {
                     ExecuteMove(origin, target, board, specialMove);
                 }
-
+                
                 return ActionResult.Success;
             }
 
